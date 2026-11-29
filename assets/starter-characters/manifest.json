@@ -122,5 +122,28 @@
     ],
     "triangles": 2160,
     "bytes": 164668
+  },
+  {
+    "file": "magic_staff.glb",
+    "label": "Магический посох",
+    "slot": "gear",
+    "attachment_point": "right_hand",
+    "assembly_points": [
+      {
+        "id": "grip",
+        "label": "Кисть",
+        "position": [
+          0,
+          0.8, 
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0]
+      }
+    ],
+    "triangles": 2718,
+    "bytes": 189660
   }
 ]
