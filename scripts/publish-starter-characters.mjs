@@ -34,6 +34,15 @@ for (const entry of entries) {
     data.append("assembly_points", JSON.stringify(entry.assembly_points));
     asset = await request("/api/model-assets", { method: "POST", headers, body: data }, 201);
   }
+  if (asset.slot !== entry.slot || asset.attachment_point !== entry.attachment_point) {
+    throw new Error(entry.file + ': slot/attachment_point changed; migrate the asset explicitly');
+  }
+  if (JSON.stringify(asset.assembly_points) !== JSON.stringify(entry.assembly_points)) {
+    asset = await request('/api/model-assets/' + asset.id, {
+      method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ assembly_points: entry.assembly_points }),
+    });
+  }
   assert.equal(asset.metadata.status, "parsed");
   assert.equal(asset.metadata.triangle_count, entry.triangles);
   const downloaded = await fetch(base + asset.url);
