@@ -107,6 +107,7 @@ func (s *Service) ManifestForConfig(ctx context.Context, projectID string, confi
 		})
 	}
 	attachHeadsToBody(manifest.Placements, characterScale)
+	attachHandsToBody(manifest.Placements, characterScale)
 	manifestBounds := assemblyBoundsAccumulator{}
 	for _, placement := range manifest.Placements {
 		if placement.WorldBounds != nil {
@@ -146,6 +147,44 @@ func attachHeadsToBody(placements []ResolvedPlacement, characterScale float64) {
 	for index := range placements {
 		head := &placements[index]
 		if head.Slot != "head" || head.AttachmentPoint != "head_mount" {
+			continue
+		}
+		head.SocketTransform = *neckSocket
+		head.WorldTransform = composeWorldTransform(*neckSocket, head.UserTransform, head.AssetPoint, characterScale)
+		head.WorldBounds = transformGeometryBounds(head.Asset.Metadata.Bounds, head.WorldTransform)
+	}
+}
+
+func attachHandsToBody(placements []ResolvedPlacement, characterScale float64) {
+	attachHandToBody(placements, characterScale, "right_hand")
+	attachHandToBody(placements, characterScale, "left_hand")
+}
+func attachHandToBody(placements []ResolvedPlacement, characterScale float64, target string) {
+	var neckSocket *Transform
+	for _, body := range placements {
+		if body.Slot != "body" {
+			continue
+		}
+		for _, point := range body.AssetPoints {
+			if point.ID != target {
+				continue
+			}
+			position := applyTransform([3]float64(point.Position), body.WorldTransform)
+			socket := Transform{Scale: body.WorldTransform.Scale / characterScale}
+			for axis := range position {
+				socket.Position[axis] = position[axis] / characterScale
+				socket.Rotation[axis] = body.WorldTransform.Rotation[axis] + point.Rotation[axis]
+			}
+			neckSocket = &socket
+			break
+		}
+	}
+	if neckSocket == nil {
+		return
+	}
+	for index := range placements {
+		head := &placements[index]
+		if head.Slot != "gear" || head.AttachmentPoint != target {
 			continue
 		}
 		head.SocketTransform = *neckSocket
@@ -232,9 +271,9 @@ func socketTransform(point string, bodyHeight float64, pose string) Transform {
 	case "back_mount":
 		return Transform{Position: [3]float64{0, 1.16, -0.38}, Rotation: [3]float64{5.73, 180, 0}, Scale: 1}
 	case "left_hand":
-		return Transform{Position: [3]float64{-0.78, 1.08, 0.04}, Rotation: [3]float64{6.88, 0, 11.46 + guardTilt}, Scale: 1}
+		return Transform{Position: [3]float64{0.492, 0.892, 0.047}, Rotation: [3]float64{6.88, 0, 11.46 + guardTilt}, Scale: 1}
 	case "right_hand":
-		return Transform{Position: [3]float64{0.78, 1.08, 0.04}, Rotation: [3]float64{6.88, 0, -11.46 - guardTilt}, Scale: 1}
+		return Transform{Position: [3]float64{-0.492, 0.892, 0.047}, Rotation: [3]float64{6.88, 0, -11.46 - guardTilt}, Scale: 1}
 	case "stage_anchor":
 		return Transform{Position: [3]float64{0, 0.2, 0.62}, Rotation: [3]float64{0, 0, 0}, Scale: 1}
 	case "base_mount":

@@ -183,34 +183,33 @@ function addAssemblyPlacements(
   const assetsByID = new Map(modelAssets.map((asset) => [asset.id, asset]));
   const resolvedByID = new Map((assemblyManifest?.placements ?? []).map((placement) => [placement.id, placement]));
   // Match the server attachment while its debounced preview is still pending.
-  let headBase: ReturnType<typeof attachmentBaseTransform> | undefined;
+  const bodyBases = new Map<string, ReturnType<typeof attachmentBaseTransform>>();
   let headParentScale = 1;
   for (const placement of config.assembly.placements) {
     const asset = assetsByID.get(placement.asset_id);
-    const neck = asset?.assembly_points.find((point) => point.id === "head_mount");
-    if (placement.slot !== "body" || !neck) continue;
+    if (placement.slot !== "body" || !asset) continue;
     const body = new THREE.Group();
     applyPlacementTransform(body, placement, asset, bodyHeight, config.pose, characterScale, resolvedByID.get(placement.id));
     body.updateMatrix();
-    headBase = {
+    for (const neck of asset.assembly_points) bodyBases.set(neck.id, {
       position: tupleToVector3(neck.position).applyMatrix4(body.matrix),
       rotation: new THREE.Euler(
         body.rotation.x + THREE.MathUtils.degToRad(neck.rotation[0]),
         body.rotation.y + THREE.MathUtils.degToRad(neck.rotation[1]),
         body.rotation.z + THREE.MathUtils.degToRad(neck.rotation[2]),
       ),
-    };
+    });
     headParentScale = body.scale.x;
   }
   for (const placement of config.assembly.placements) {
     const asset = assetsByID.get(placement.asset_id);
     const resolvedPlacement = resolvedByID.get(placement.id);
     const socket = new THREE.Group();
-    const isHead = placement.slot === "head" && placement.attachment_point === "head_mount";
+    const headBase = (placement.slot === "head" || placement.slot === "gear") ? bodyBases.get(placement.attachment_point) : undefined;
     applyPlacementTransform(socket, placement, asset, bodyHeight, config.pose, characterScale, resolvedPlacement,
-      isHead ? headBase : undefined, isHead && headBase ? headParentScale : 1);
+      headBase, headBase ? headParentScale : 1);
     group.add(socket);
-    if (showAssemblyGuides) addAssemblyGuides(group, socket, placement, asset, bodyHeight, config.pose, characterScale, resolvedPlacement);
+    if (showAssemblyGuides) addAssemblyGuides(group, socket, placement, asset, bodyHeight, config.pose, characterScale, resolvedPlacement, headBase);
 
     const placeholder = createUploadedPlaceholder(asset?.format ?? "missing");
     socket.add(placeholder);
@@ -248,8 +247,9 @@ function addAssemblyGuides(
   pose: string,
   characterScale: number,
   resolvedPlacement: ResolvedAssemblyPlacement | undefined,
+  baseOverride?: ReturnType<typeof attachmentBaseTransform>,
 ) {
-  const base = resolvedPlacement ? resolvedBaseTransform(resolvedPlacement) : attachmentBaseTransform(placement.attachment_point, bodyHeight, pose);
+  const base = resolvedPlacement ? resolvedBaseTransform(resolvedPlacement) : baseOverride ?? attachmentBaseTransform(placement.attachment_point, bodyHeight, pose);
   const userTransform = resolvedPlacement?.user_transform ?? placement.transform;
   const targetMarker = createSocketTargetMarker();
   targetMarker.position.copy(base.position.clone().add(tupleToVector3(userTransform.position)));
@@ -409,9 +409,9 @@ function attachmentBaseTransform(point: string, bodyHeight: number, pose: string
     case "back_mount":
       return { position: new THREE.Vector3(0, 1.16, -0.38), rotation: new THREE.Euler(0.1, Math.PI, 0) };
     case "left_hand":
-      return { position: new THREE.Vector3(-0.78, 1.08, 0.04), rotation: new THREE.Euler(0.12, 0, 0.2 + guardTilt) };
+      return { position: new THREE.Vector3(0.492, 0.892, 0.047), rotation: new THREE.Euler(0.12, 0, 0.2 + guardTilt) };
     case "right_hand":
-      return { position: new THREE.Vector3(0.78, 1.08, 0.04), rotation: new THREE.Euler(0.12, 0, -0.2 - guardTilt) };
+      return { position: new THREE.Vector3(-0.492, 0.892, 0.047), rotation: new THREE.Euler(0.12, 0, -0.2 - guardTilt) };
     case "stage_anchor":
       return { position: new THREE.Vector3(0, 0.2, 0.62), rotation: new THREE.Euler(0, 0, 0) };
     case "base_mount":
