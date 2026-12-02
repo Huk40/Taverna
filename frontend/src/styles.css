@@ -166,9 +166,23 @@ p {
 .minimal-workspace > .preview-panel { grid-area: auto; grid-template-rows: minmax(0, 1fr); }
 .minimal-workspace > .inspector-panel { grid-area: auto; }
 .minimal-inspector { display: flex; flex-direction: column; }
-.model-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 12px; }
-.model-tabs button { min-height: 40px; border: 1px solid transparent; border-radius: 6px; color: var(--text-muted); background: transparent; }
-.model-tabs button[aria-pressed="true"] { background: var(--panel-soft); color: var(--accent-strong); border-color: var(--line); }
+.model-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 12px; }
+.model-tabs button, .hand-tabs button { min-height: 40px; min-width: 0; border: 1px solid transparent; border-radius: 6px; color: var(--text-muted); background: transparent; font-size: 0.875rem; }
+.model-tabs button[aria-pressed="true"], .hand-tabs button[aria-pressed="true"] { background: var(--panel-soft); color: var(--accent-strong); border-color: var(--line); }
+.gear-editor { display: grid; gap: 14px; }
+.hand-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 0 12px; }
+.equipped-items { display: grid; gap: 10px; padding: 0 14px; }
+.equipped-items > .empty-state { margin: 0; }
+.equipped-item { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-deep); }
+.equipped-item > strong { overflow-wrap: anywhere; }
+.gear-remove { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; border: 1px solid var(--line); border-radius: 6px; color: var(--danger); background: transparent; font-size: 0.875rem; }
+.gear-adjustments summary { cursor: pointer; color: var(--accent); font-size: 0.875rem; }
+.gear-adjustment-fields { display: grid; gap: 12px; min-width: 0; margin: 12px 0 0; padding: 0; border: 0; }
+.gear-editor .vector-control { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 8px; gap: 6px; }
+.gear-editor .vector-control legend, .gear-editor .vector-control span, .gear-editor .field > span { font-size: 0.875rem; }
+.assembly-guides-toggle { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; color: #f4f7fb; font-size: 0.875rem; cursor: pointer; }
+.assembly-guides-toggle input { flex: 0 0 auto; width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
+.assembly-guides-legend { font-size: 0.875rem; }
 .minimal-inspector .model-picker { padding-top: 0; }
 .minimal-inspector .model-choice { min-height: 48px; }
 .print-note { margin-top: auto; padding: 14px; color: var(--text-muted); font-size: 0.8rem; line-height: 1.5; }

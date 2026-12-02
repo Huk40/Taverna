@@ -32,6 +32,34 @@
           0,
           0
         ]
+      },
+      {
+        "id": "right_hand",
+        "label": "Правая кисть",
+        "position": [
+          -0.492,
+          0.732,
+          0.047
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "left_hand",
+        "label": "Левая кисть",
+        "position": [
+          0.492,
+          0.732,
+          0.047
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
       }
     ],
     "triangles": 3612,
@@ -94,6 +122,34 @@
           0,
           0
         ]
+      },
+      {
+        "id": "right_hand",
+        "label": "Правая кисть",
+        "position": [
+          -0.425,
+          0.732,
+          0.047
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "left_hand",
+        "label": "Левая кисть",
+        "position": [
+          0.425,
+          0.732,
+          0.047
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
       }
     ],
     "triangles": 3612,
@@ -122,5 +178,29 @@
     ],
     "triangles": 2160,
     "bytes": 164668
+  },
+  {
+    "file": "magic_staff.glb",
+    "label": "Магический посох",
+    "slot": "gear",
+    "attachment_point": "right_hand",
+    "assembly_points": [
+      {
+        "id": "grip",
+        "label": "Кисть",
+        "position": [
+          0,
+          0.8,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
+      }
+    ],
+    "triangles": 2718,
+    "bytes": 189660
   }
 ]

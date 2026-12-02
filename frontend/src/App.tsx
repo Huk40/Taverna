@@ -20,6 +20,7 @@ import {
 } from "./api";
 import EditorShell from "./EditorShell";
 import { useAdminAccess } from "./AdminAccess";
+import { selectAssemblyPlacement } from "./assembly";
 import type {
   AssemblyPlacement,
   AssemblyManifest,
@@ -459,15 +460,12 @@ export default function App() {
     setConfig((current) => ({ ...current, colors: { ...current.colors, [zone]: value } }));
   }
 
-  function addAssemblyPlacement(asset: ModelAsset) {
+  function addAssemblyPlacement(asset: ModelAsset, attachmentPoint = asset.attachment_point) {
+    const placement = placementForAsset(asset, attachmentPoint);
     setConfig((current) => ({
       ...current,
       assembly: {
-        placements: [
-          ...current.assembly.placements.filter((placement) =>
-            (asset.slot !== "body" && asset.slot !== "head") || placement.slot !== asset.slot),
-          placementForAsset(asset),
-        ],
+        placements: selectAssemblyPlacement(current.assembly.placements, placement),
       },
     }));
     setAssemblyManifest(null);
@@ -660,11 +658,11 @@ function normalizeAssembly(value: unknown): CharacterConfig["assembly"] {
   };
 }
 
-function placementForAsset(asset: ModelAsset): AssemblyPlacement {
+function placementForAsset(asset: ModelAsset, attachmentPoint = asset.attachment_point): AssemblyPlacement {
   return {
     id: makeClientID("placement"),
     slot: asset.slot,
-    attachment_point: asset.attachment_point,
+    attachment_point: attachmentPoint,
     asset_point_id: asset.assembly_points[0]?.id ?? asset.attachment_point,
     asset_id: asset.id,
     transform: {
@@ -679,7 +677,7 @@ function newCharacterConfig(catalog: Catalog, assets: ModelAsset[]): CharacterCo
   const config = normalizeConfig(catalog.defaults, catalog);
   const body = assets.find((asset) => asset.file_name === "male-body.glb" && asset.slot === "body") ?? assets.find((asset) => asset.slot === "body");
   const head = assets.find((asset) => asset.file_name === "male-head.glb" && asset.slot === "head") ?? assets.find((asset) => asset.slot === "head");
-  return { ...config, assembly: { placements: [body, head].filter((asset): asset is ModelAsset => Boolean(asset)).map(placementForAsset) } };
+  return { ...config, assembly: { placements: [body, head].filter((asset): asset is ModelAsset => Boolean(asset)).map((asset) => placementForAsset(asset)) } };
 }
 
 function reconcilePlacementsForUpdatedAsset(config: CharacterConfig, asset: ModelAsset): CharacterConfig {

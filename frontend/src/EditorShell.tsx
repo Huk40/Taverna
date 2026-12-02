@@ -74,7 +74,7 @@ type EditorShellProps = {
   selectedProjectId: string | null;
   shareURL: string;
   status: string;
-  onAddAssemblyPlacement: (asset: ModelAsset) => void;
+  onAddAssemblyPlacement: (asset: ModelAsset, attachmentPoint?: string) => void;
   onActiveCategoryChange: (category: EditorCategory) => void;
   onColorChange: (zone: string, value: string) => void;
   onCopyShareLink: () => void;
@@ -147,6 +147,7 @@ export default function EditorShell({
   onUpdateModelAsset,
   onUploadAsset,
 }: EditorShellProps) {
+  const [showAssemblyGuides, setShowAssemblyGuides] = useState(false);
   const currentTargetPart = partsBySlot.product_target?.find((part) => part.id === config.product_target);
 
   if (activeCategory === "admin") {
@@ -160,7 +161,7 @@ export default function EditorShell({
     </main>;
   }
 
-  const modelCategory = activeCategory === "head" ? "head" : "body";
+  const modelCategory = activeCategory === "gear" ? "gear" : activeCategory === "head" ? "head" : "body";
   return (
     <main className="editor-shell minimal-editor">
       <header className="minimal-topbar">
@@ -185,17 +186,26 @@ export default function EditorShell({
           <div className="preview-stage">
             {!catalog && <div className="preview-overlay" role="status">{status.startsWith("Ошибка") ? status : "Загрузка моделей…"}</div>}
             {catalog && config.assembly.placements.length === 0 && <div className="preview-overlay">Выберите тело</div>}
-            <CharacterPreview assemblyManifest={assemblyManifest} config={config} modelAssets={modelAssets} />
+            <CharacterPreview assemblyManifest={assemblyManifest} config={config} modelAssets={modelAssets} showAssemblyGuides={showAssemblyGuides} />
           </div>
         </section>
         <aside className="inspector-panel minimal-inspector">
           <nav className="model-tabs" aria-label="Выбор деталей">
             <button type="button" aria-pressed={modelCategory === "body"} onClick={() => onActiveCategoryChange("body")}>Тело</button>
             <button type="button" aria-pressed={modelCategory === "head"} onClick={() => onActiveCategoryChange("head")}>Голова</button>
+            <button type="button" aria-pressed={modelCategory === "gear"} onClick={() => onActiveCategoryChange("gear")}>Предметы</button>
           </nav>
-          {catalog && <AssetLibrary compact disabled={isExporting} key={modelCategory} assets={modelAssets} slot={modelCategory}
-            placements={config.assembly.placements} onAdd={onAddAssemblyPlacement} />}
+          {catalog && (modelCategory === "gear"
+            ? <GearPanel assets={modelAssets} placements={config.assembly.placements} disabled={isExporting}
+                onAdd={onAddAssemblyPlacement} onRemove={onRemoveAssemblyPlacement} onUpdate={onUpdateAssemblyPlacement} />
+            : <AssetLibrary compact disabled={isExporting} key={modelCategory} assets={modelAssets} slot={modelCategory}
+                placements={config.assembly.placements} onAdd={onAddAssemblyPlacement} />)}
           <div className="print-note">
+            <label className="assembly-guides-toggle">
+              <input type="checkbox" checked={showAssemblyGuides} onChange={(event) => setShowAssemblyGuides(event.target.checked)} />
+              Показывать крепления
+            </label>
+            {showAssemblyGuides && <p className="assembly-guides-legend">Жёлтый — точка крепления, голубой — якорь модели, зелёный — начало координат модели.</p>}
             {status !== "Готово" && <p role="status">{status}</p>}
             <p>Высота — вместе с подставкой. Проверка сетки и поддержек — в слайсере.</p>
             {downloadError ? <p className="download-error" role="alert">{downloadError}</p>
@@ -205,6 +215,69 @@ export default function EditorShell({
       </section>
     </main>
   );
+}
+
+type GearPanelProps = {
+  assets: ModelAsset[];
+  placements: AssemblyPlacement[];
+  disabled: boolean;
+  onAdd: (asset: ModelAsset, attachmentPoint: string) => void;
+  onRemove: (id: string) => void;
+  onUpdate: (id: string, patch: Partial<AssemblyPlacement>) => void;
+};
+
+function GearPanel({ assets, placements, disabled, onAdd, onRemove, onUpdate }: GearPanelProps) {
+  const [hand, setHand] = useState<"right_hand" | "left_hand">("right_hand");
+  const equipped = placements.filter((placement) => placement.slot === "gear" && placement.attachment_point === hand);
+  return <section className="gear-editor" aria-label="Предметы в руках">
+    <div className="hand-tabs" role="group" aria-label="Рука для предмета">
+      <button type="button" aria-pressed={hand === "right_hand"} onClick={() => setHand("right_hand")}>Правая рука</button>
+      <button type="button" aria-pressed={hand === "left_hand"} onClick={() => setHand("left_hand")}>Левая рука</button>
+    </div>
+    <div className="equipped-items">
+      {equipped.length === 0 && <p className="empty-state">В этой руке пока нет предмета.</p>}
+      {equipped.map((placement) => {
+        const asset = assets.find((item) => item.id === placement.asset_id);
+        const updateTransform = (patch: Partial<AssemblyPlacement["transform"]>) =>
+          onUpdate(placement.id, { transform: { ...placement.transform, ...patch } });
+        return <article className="equipped-item" key={placement.id}>
+          <strong>{asset?.label ?? "Недоступный предмет"}</strong>
+          <button className="gear-remove" type="button" disabled={disabled} onClick={() => onRemove(placement.id)}>
+            <X size={16} /> Убрать из руки
+          </button>
+          <details className="gear-adjustments">
+            <summary>Настроить положение</summary>
+            <fieldset className="gear-adjustment-fields" disabled={disabled}>
+              {!!asset?.assembly_points.length && <label className="field">
+                <span>Место хвата на модели</span>
+                <select value={placement.asset_point_id || asset.assembly_points[0].id}
+                  onChange={(event) => onUpdate(placement.id, { asset_point_id: event.target.value })}>
+                  {asset.assembly_points.map((point) => <option key={point.id} value={point.id}>{point.label || point.id}</option>)}
+                </select>
+              </label>}
+              <VectorControl label="Смещение" step={0.05} min={-20} max={20} value={placement.transform.position}
+                onChange={(position) => updateTransform({ position })} />
+              <VectorControl label="Поворот, °" step={5} min={-360} max={360} value={placement.transform.rotation}
+                onChange={(rotation) => updateTransform({ rotation })} />
+              <label className="field">
+                <span>Масштаб предмета</span>
+                <input type="number" min={0.05} max={10} step={0.05} value={placement.transform.scale}
+                  onChange={(event) => {
+                    const scale = event.target.valueAsNumber;
+                    if (Number.isFinite(scale)) updateTransform({ scale: Math.min(10, Math.max(0.05, scale)) });
+                  }} />
+              </label>
+              <button className="wide-command" type="button" onClick={() => updateTransform({ position: [0, 0, 0], rotation: [0, 0, 0] })}>
+                Сбросить смещение и поворот
+              </button>
+            </fieldset>
+          </details>
+        </article>;
+      })}
+    </div>
+    <AssetLibrary compact assets={assets} slot="gear" placements={equipped} disabled={disabled}
+      onAdd={(asset) => onAdd(asset, hand)} />
+  </section>;
 }
 
 type InspectorProps = Pick<
@@ -1115,11 +1188,13 @@ function snapPlacementTransform(placement: AssemblyPlacement, assetPointID: stri
 type VectorControlProps = {
   label: string;
   step: number;
+  min?: number;
+  max?: number;
   value: Vector3Tuple;
   onChange: (value: Vector3Tuple) => void;
 };
 
-function VectorControl({ label, step, value, onChange }: VectorControlProps) {
+function VectorControl({ label, step, min, max, value, onChange }: VectorControlProps) {
   const axes = ["x", "y", "z"] as const;
   return (
     <fieldset className="vector-control">
@@ -1130,10 +1205,14 @@ function VectorControl({ label, step, value, onChange }: VectorControlProps) {
           <input
             type="number"
             step={step}
+            min={min}
+            max={max}
             value={value[index]}
             onChange={(event) => {
               const next = [...value] as Vector3Tuple;
-              next[index] = Number(event.target.value);
+              const number = Number(event.target.value);
+              if (!Number.isFinite(number)) return;
+              next[index] = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, number));
               onChange(next);
             }}
           />

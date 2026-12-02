@@ -1,6 +1,6 @@
 // Generates four original, self-contained GLB models. No textures or external resources.
 // Run from the repository root: node scripts/create-starter-characters.mjs
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import * as THREE from "../frontend/node_modules/three/build/three.module.js";
 
 const output = new URL("../assets/starter-characters/", import.meta.url);
@@ -191,12 +191,13 @@ for (const female of [false, true]) {
     await writeFile(new URL(file, output), bytes);
     const anchor = (id, label, position) => ({ id, label, position, rotation: [0, 0, 0] });
     entries.push({ file, label, slot: kind, attachment_point: kind === "body" ? "body_core" : "head_mount",
-      assembly_points: kind === "body" ? [anchor("body_core", "Центр тела", [0, 0.8, 0]), anchor("head_mount", "Крепление головы", [0, 1.55, 0])]
+      assembly_points: kind === "body" ? [anchor("body_core", "Центр тела", [0, 0.8, 0]), anchor("head_mount", "Крепление головы", [0, 1.55, 0]), anchor("right_hand", "Правая кисть", [-(female ? 0.425 : 0.492), 0.732, 0.047]), anchor("left_hand", "Левая кисть", [female ? 0.425 : 0.492, 0.732, 0.047])]
         : [anchor("neck", "Основание шеи", [0, 0, 0])],
       triangles: object.parts.reduce((sum, part) => sum + part.geometry.getAttribute("position").count / 3, 0),
       bytes: bytes.length,
     });
   }
 }
+entries.push(JSON.parse(await readFile(new URL("staff.json", output), "utf8")));
 await writeFile(new URL("manifest.json", output), JSON.stringify(entries, null, 2) + "\n");
 console.log(entries.map(({ file, triangles, bytes }) => ({ file, triangles, bytes })));
