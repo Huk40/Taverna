@@ -3,6 +3,7 @@ package catalog
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -160,6 +161,97 @@ func TestValidateSeedRejectsRuleWithUnknownPart(t *testing.T) {
 	err := newService(seed).ValidateSeed()
 	if err == nil {
 		t.Fatal("expected bad seed to fail validation")
+	}
+}
+
+func TestValidateConfigRejectMultipleItemsInSameHand(t *testing.T) {
+	service := mustService(t)
+
+	const assetA = "11111111-1111-4111-8111-111111111111"
+	const assetB = "22222222-2222-4222-8222-222222222222"
+
+	tests := []struct {
+		name          string
+		hand          string
+		secondAssetID string
+	}{
+		{"right_same_asset", "right_hand", assetA},
+		{"right_different_assets", "right_hand", assetB},
+		{"left_same_asset", "left_hand", assetA},
+		{"left_different_assets", "left_hand", assetB},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := service.Catalog().Defaults
+			config.Assembly.Placements = []AssemblyPlacement{
+				{
+					ID:              "placement-1",
+					Slot:            "gear",
+					AttachmentPoint: tt.hand,
+					AssetID:         assetA,
+					Transform:       AssemblyTransform{Scale: 1},
+				},
+				{
+					ID:              "placement-2",
+					Slot:            "gear",
+					AttachmentPoint: tt.hand,
+					AssetID:         tt.secondAssetID,
+					Transform:       AssemblyTransform{Scale: 1},
+				},
+			}
+
+			err := service.ValidateConfig(config)
+
+			if !errors.Is(err, ErrInvalidConfig) {
+				t.Fatalf("expected ErrInvalidConfig, got %v", err)
+			}
+			if !strings.Contains(err.Error(), "occupy the same hand") {
+				t.Fatalf("expected hand occupancy error, got %v", err)
+			}
+		})
+	}
+}
+
+func TestValidateConfigAllowsItemsInDifferentHands(t *testing.T) {
+	service := mustService(t)
+
+	const assetA = "11111111-1111-4111-8111-111111111111"
+	const assetB = "22222222-2222-4222-8222-222222222222"
+
+	tests := []struct {
+		name          string
+		secondAssetID string
+	}{
+		{"both_hands_same_assets", assetA},
+		{"both_hands_different_assets", assetB},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := service.Catalog().Defaults
+			config.Assembly.Placements = []AssemblyPlacement{
+				{
+					ID: "placement-1",
+					Slot: "gear",
+					AttachmentPoint: "right_hand",
+					AssetID: assetA,
+					Transform: AssemblyTransform{Scale: 1}, 
+				},
+				{
+					ID: "placement-2",
+					Slot: "gear",
+					AttachmentPoint: "left_hand",
+					AssetID: tt.secondAssetID,
+					Transform: AssemblyTransform{Scale: 1}, 
+				},
+			}
+
+			err := service.ValidateConfig(config)
+			if err != nil {
+				t.Fatalf("items in different hands should be allowed, got %v", err)
+			}
+		})
 	}
 }
 

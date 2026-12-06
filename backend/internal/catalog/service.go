@@ -329,6 +329,7 @@ func (s *Service) validateAssembly(assembly AssemblyConfig) error {
 	}
 
 	seen := make(map[string]struct{})
+	occupiedHands := make(map[string]string);
 	for index, placement := range assembly.Placements {
 		if placement.ID == "" {
 			return fmt.Errorf("%w: assembly.placements[%d].id is required", ErrInvalidConfig, index)
@@ -352,6 +353,17 @@ func (s *Service) validateAssembly(assembly AssemblyConfig) error {
 		}
 		if err := validateAssemblyTransform(placement.Transform); err != nil {
 			return fmt.Errorf("%w: assembly placement %q has invalid transform: %v", ErrInvalidConfig, placement.ID, err)
+		}
+		if placement.Slot == "gear" &&
+			(placement.AttachmentPoint == "right_hand" ||
+				placement.AttachmentPoint == "left_hand") {
+			if previousID, exists := occupiedHands[placement.AttachmentPoint]; exists {
+				return fmt.Errorf(
+					"%w: placements %q and %q occupy the same hand %q",
+					ErrInvalidConfig, previousID, placement.ID, placement.AttachmentPoint,
+				)
+			}
+			occupiedHands[placement.AttachmentPoint] = placement.ID
 		}
 	}
 
