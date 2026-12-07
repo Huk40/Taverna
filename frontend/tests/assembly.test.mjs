@@ -54,3 +54,30 @@ test("replacing a body or head preserves both equipped items", () => {
       [right, left, replacement]);
   }
 });
+import { rightHandItems, rightHandProblem, assetAnchorID } from '../src/assembly.ts';
+const bodyAsset = (id, hand = true) => ({ id, slot: 'body', assembly_points: hand ? [{id:'right_hand'}] : [] });
+const staffAsset = { id:'staff', slot:'gear', attachment_point:'right_hand', assembly_points:[{id:'origin'}, {id:'grip'}] };
+test('right-hand catalog filters targets and selects grip by name', () => {
+  assert.deepEqual(rightHandItems([staffAsset, {...staffAsset,id:'shield',attachment_point:'left_hand'},bodyAsset('body')]),[staffAsset]);
+  assert.equal(assetAnchorID(staffAsset),'grip');
+});
+test('compatibility explains missing body, palm, grip and model', () => {
+  const body = placement('body','body','body_core');
+  assert.match(rightHandProblem(staffAsset,[],[]),/Выберите одно тело/);
+  assert.match(rightHandProblem(staffAsset,[body],[bodyAsset('body',false)]),/не настроена правая кисть/);
+  assert.match(rightHandProblem({...staffAsset,assembly_points:[]},[body],[bodyAsset('body')]),/место хвата/);
+  assert.match(rightHandProblem(undefined,[body],[bodyAsset('body')]),/недоступна/);
+  assert.equal(rightHandProblem(staffAsset,[body],[bodyAsset('body')]),'');
+});
+test('equip, reselect, change body, persist and remove preserve other parts', () => {
+  const male=placement('male','body','body_core'), female=placement('female','body','body_core');
+  const head=placement('head','head','head_mount'), staff=placement('staff-instance','gear','right_hand','staff');
+  let parts=selectAssemblyPlacement([male,head],staff);
+  parts=selectAssemblyPlacement(parts,{...staff,id:'another-id'});
+  parts=selectAssemblyPlacement(parts,female);
+  const restored=JSON.parse(JSON.stringify({assembly:{placements:parts}})).assembly.placements;
+  assert.equal(restored.filter(p=>p.slot==='gear').length,1);
+  assert.equal(restored.find(p=>p.slot==='gear').id,'staff-instance');
+  assert.equal(rightHandProblem(staffAsset,restored,[bodyAsset('female'),staffAsset]),'');
+  assert.deepEqual(restored.filter(p=>p.id!=='staff-instance'),[head,female]);
+});
