@@ -329,7 +329,7 @@ func (s *Service) validateAssembly(assembly AssemblyConfig) error {
 	}
 
 	seen := make(map[string]struct{})
-	occupiedHands := make(map[string]string);
+	occupiedHands := make(map[string]string)
 	for index, placement := range assembly.Placements {
 		if placement.ID == "" {
 			return fmt.Errorf("%w: assembly.placements[%d].id is required", ErrInvalidConfig, index)

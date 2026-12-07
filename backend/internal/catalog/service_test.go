@@ -232,18 +232,18 @@ func TestValidateConfigAllowsItemsInDifferentHands(t *testing.T) {
 			config := service.Catalog().Defaults
 			config.Assembly.Placements = []AssemblyPlacement{
 				{
-					ID: "placement-1",
-					Slot: "gear",
+					ID:              "placement-1",
+					Slot:            "gear",
 					AttachmentPoint: "right_hand",
-					AssetID: assetA,
-					Transform: AssemblyTransform{Scale: 1}, 
+					AssetID:         assetA,
+					Transform:       AssemblyTransform{Scale: 1},
 				},
 				{
-					ID: "placement-2",
-					Slot: "gear",
+					ID:              "placement-2",
+					Slot:            "gear",
 					AttachmentPoint: "left_hand",
-					AssetID: tt.secondAssetID,
-					Transform: AssemblyTransform{Scale: 1}, 
+					AssetID:         tt.secondAssetID,
+					Transform:       AssemblyTransform{Scale: 1},
 				},
 			}
 
