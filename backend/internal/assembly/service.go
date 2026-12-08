@@ -67,6 +67,8 @@ func (s *Service) ManifestForConfig(ctx context.Context, projectID string, confi
 		Warnings:       []string{},
 	}
 
+	anchorsByAssetID := make(map[string][]string)
+
 	bodyHeight := bodyHeightFor(config.Body)
 	for _, placement := range config.Assembly.Placements {
 		if !httpx.UUID(placement.AssetID) {
@@ -81,6 +83,14 @@ func (s *Service) ManifestForConfig(ctx context.Context, projectID string, confi
 		}
 		if asset.Slot != placement.Slot {
 			return Manifest{}, fmt.Errorf("%w: asset %q belongs to slot %q, placement uses slot %q", ErrInvalidAssembly, asset.ID, asset.Slot, placement.Slot)
+		}
+
+		if _, exists := anchorsByAssetID[asset.ID]; !exists {
+			anchorIDs := make([]string, 0, len(asset.AssemblyPoints))
+			for _, point := range asset.AssemblyPoints {
+				anchorIDs = append(anchorIDs, point.ID)
+			}
+			anchorsByAssetID[asset.ID] = anchorIDs
 		}
 
 		assetPoint, err := resolveAssetPoint(asset, placement.AssetPointID)
@@ -106,6 +116,12 @@ func (s *Service) ManifestForConfig(ctx context.Context, projectID string, confi
 			WorldBounds:     worldBounds,
 		})
 	}
+	if err := s.catalog.ValidateAssemblyAnchors(
+		config.Assembly, anchorsByAssetID,
+	); err != nil {
+		return Manifest{}, fmt.Errorf("%w: %v", ErrInvalidAssembly, err)
+	}
+
 	attachHeadsToBody(manifest.Placements, characterScale)
 	attachHandsToBody(manifest.Placements, characterScale)
 	manifestBounds := assemblyBoundsAccumulator{}

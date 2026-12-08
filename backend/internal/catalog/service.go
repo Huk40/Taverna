@@ -329,6 +329,7 @@ func (s *Service) validateAssembly(assembly AssemblyConfig) error {
 	}
 
 	seen := make(map[string]struct{})
+	occupiedHands := make(map[string]string)
 	for index, placement := range assembly.Placements {
 		if placement.ID == "" {
 			return fmt.Errorf("%w: assembly.placements[%d].id is required", ErrInvalidConfig, index)
@@ -352,6 +353,55 @@ func (s *Service) validateAssembly(assembly AssemblyConfig) error {
 		}
 		if err := validateAssemblyTransform(placement.Transform); err != nil {
 			return fmt.Errorf("%w: assembly placement %q has invalid transform: %v", ErrInvalidConfig, placement.ID, err)
+		}
+		if placement.Slot == "gear" &&
+			(placement.AttachmentPoint == "right_hand" ||
+				placement.AttachmentPoint == "left_hand") {
+			if previousID, exists := occupiedHands[placement.AttachmentPoint]; exists {
+				return fmt.Errorf(
+					"%w: placements %q and %q occupy the same hand %q",
+					ErrInvalidConfig, previousID, placement.ID, placement.AttachmentPoint,
+				)
+			}
+			occupiedHands[placement.AttachmentPoint] = placement.ID
+		}
+	}
+
+	return nil
+}
+
+func (s *Service) ValidateAssemblyAnchors(
+	assembly AssemblyConfig,
+	anchorsByAssetID map[string][]string,
+) error {
+	bodyAnchors := make(map[string]bool)
+
+	for _, placement := range assembly.Placements {
+		if placement.Slot != "body" {
+			continue
+		}
+
+		assetID := strings.TrimSpace(placement.AssetID)
+		for _, anchorID := range anchorsByAssetID[assetID] {
+			bodyAnchors[anchorID] = true
+		}
+	}
+
+	for _, placement := range assembly.Placements {
+		if placement.Slot != "gear" {
+			continue
+		}
+
+		target := placement.AttachmentPoint
+		if target != "right_hand" && target != "left_hand" {
+			continue
+		}
+
+		if !bodyAnchors[target] {
+			return fmt.Errorf(
+				"%w: assembly placement %q requires body anchor %q",
+				ErrInvalidConfig, placement.ID, target,
+			)
 		}
 	}
 
