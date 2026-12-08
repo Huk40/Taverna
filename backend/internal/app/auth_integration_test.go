@@ -159,6 +159,20 @@ func TestAccountsAndPrivateProjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.(map[string]any)["assembly"] = map[string]any{"placements": []any{map[string]any{"id": "one", "asset_id": assetID, "slot": "gear", "attachment_point": "right_hand", "transform": map[string]any{"scale": 1, "position": []int{0, 0, 0}, "rotation": []int{0, 0, 0}}}}}
+	request(alice, "POST", "/api/projects", map[string]any{"name": "Missing body", "config": c}, 400)
+	bodyID := "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	if _, err := assets.Create(ctx, modelasset.CreateRequest{
+		ID: bodyID, Label: "Body", Slot: "body", AttachmentPoint: "body_core",
+		FileName: "triangle.obj", ContentType: "text/plain", Format: "obj", SizeBytes: 32, StoragePath: source,
+		AssemblyPoints: []modelasset.AssemblyPoint{{ID: "body_core"}, {ID: "right_hand"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	assemblyConfig := c.(map[string]any)["assembly"].(map[string]any)
+	assemblyConfig["placements"] = append(assemblyConfig["placements"].([]any), map[string]any{
+		"id": "body", "asset_id": bodyID, "slot": "body", "attachment_point": "body_core",
+		"asset_point_id": "body_core", "transform": map[string]any{"scale": 1},
+	})
 	p := request(alice, "POST", "/api/projects", map[string]any{"name": "Alice model", "config": c}, 201)
 	id := p["id"].(string)
 	for client, expected := range map[*http.Client]int{alice: 1, bob: 0} {

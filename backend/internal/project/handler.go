@@ -221,6 +221,23 @@ func (h *Handler) validateAssemblyAssets(w http.ResponseWriter, ctx context.Cont
 		return false
 	}
 
+	anchorsByAssetID := make(map[string][]string)
+
+	for assetID, asset := range assetsByID {
+		for _, point := range asset.AssemblyPoints {
+			anchorsByAssetID[assetID] = append(
+				anchorsByAssetID[assetID], point.ID,
+			)
+		}
+	}
+
+	if err := h.catalog.ValidateAssemblyAnchors(
+		config.Assembly, anchorsByAssetID,
+	); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return false
+	}
+
 	return true
 }
 

@@ -255,6 +255,133 @@ func TestValidateConfigAllowsItemsInDifferentHands(t *testing.T) {
 	}
 }
 
+func TestValidateAssemblyAnchors(t *testing.T) {
+	service := mustService(t)
+
+	for _, hand := range []string{"right_hand", "left_hand"} {
+		t.Run(hand, func(t *testing.T) {
+			oppositeHand := "left_hand"
+			if hand == "left_hand" {
+				oppositeHand = "right_hand"
+			}
+
+			body := AssemblyPlacement{
+				ID:      "body-placement",
+				Slot:    "body",
+				AssetID: "body-asset",
+			}
+			gear := AssemblyPlacement{
+				ID:              "gear-placement",
+				Slot:            "gear",
+				AssetID:         "gear-asset",
+				AttachmentPoint: hand,
+			}
+
+			tests := []struct {
+				name       string
+				placements []AssemblyPlacement
+				anchors    map[string][]string
+				wantErr    bool
+			}{
+				{
+					name:       "matching_anchor",
+					placements: []AssemblyPlacement{body, gear},
+					anchors: map[string][]string{
+						"body-asset": {hand},
+					},
+				},
+				{
+					name:       "gear_before_body",
+					placements: []AssemblyPlacement{gear, body},
+					anchors: map[string][]string{
+						"body-asset": {hand},
+					},
+				},
+				{
+					name:       "missing_anchor",
+					placements: []AssemblyPlacement{body, gear},
+					anchors: map[string][]string{
+						"body-asset": {"head_mount"},
+					},
+					wantErr: true,
+				},
+				{
+					name:       "opposite_hand_only",
+					placements: []AssemblyPlacement{body, gear},
+					anchors: map[string][]string{
+						"body-asset": {oppositeHand},
+					},
+					wantErr: true,
+				},
+				{
+					name:       "body_without_anchors",
+					placements: []AssemblyPlacement{body, gear},
+					wantErr:    true,
+				},
+				{
+					name:       "body_not_placed",
+					placements: []AssemblyPlacement{gear},
+					anchors: map[string][]string{
+						"body-asset": {hand},
+					},
+					wantErr: true,
+				},
+				{
+					name:       "anchor_on_gear",
+					placements: []AssemblyPlacement{body, gear},
+					anchors: map[string][]string{
+						"gear-asset": {hand},
+					},
+					wantErr: true,
+				},
+				{
+					name:       "anchor_on_unselected_body",
+					placements: []AssemblyPlacement{body, gear},
+					anchors: map[string][]string{
+						"another-body-asset": {hand},
+					},
+					wantErr: true,
+				},
+				{
+					name:       "body_without_gear",
+					placements: []AssemblyPlacement{body},
+				},
+				{
+					name: "empty_assembly",
+				},
+			}
+
+			for _, tt := range tests {
+				t.Run(tt.name, func(t *testing.T) {
+					assembly := AssemblyConfig{
+						Placements: tt.placements,
+					}
+
+					err := service.ValidateAssemblyAnchors(
+						assembly, tt.anchors,
+					)
+
+					if !tt.wantErr {
+						if err != nil {
+							t.Fatalf("expected valid assembly, got %v", err)
+						}
+						return
+					}
+					if !errors.Is(err, ErrInvalidConfig) {
+						t.Fatalf("expected ErrInvalidConfig, got %v", err)
+					}
+					if !strings.Contains(err.Error(), gear.ID) {
+						t.Fatalf("expected placement ID error, got %v", err)
+					}
+					if !strings.Contains(err.Error(), hand) {
+						t.Fatalf("expected hand anchor in error, got %v", err)
+					}
+				})
+			}
+		})
+	}
+}
+
 func mustService(t *testing.T) *Service {
 	t.Helper()
 

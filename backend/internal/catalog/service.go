@@ -370,6 +370,44 @@ func (s *Service) validateAssembly(assembly AssemblyConfig) error {
 	return nil
 }
 
+func (s *Service) ValidateAssemblyAnchors(
+	assembly AssemblyConfig,
+	anchorsByAssetID map[string][]string,
+) error {
+	bodyAnchors := make(map[string]bool)
+
+	for _, placement := range assembly.Placements {
+		if placement.Slot != "body" {
+			continue
+		}
+
+		assetID := strings.TrimSpace(placement.AssetID)
+		for _, anchorID := range anchorsByAssetID[assetID] {
+			bodyAnchors[anchorID] = true
+		}
+	}
+
+	for _, placement := range assembly.Placements {
+		if placement.Slot != "gear" {
+			continue
+		}
+
+		target := placement.AttachmentPoint
+		if target != "right_hand" && target != "left_hand" {
+			continue
+		}
+
+		if !bodyAnchors[target] {
+			return fmt.Errorf(
+				"%w: assembly placement %q requires body anchor %q",
+				ErrInvalidConfig, placement.ID, target,
+			)
+		}
+	}
+
+	return nil
+}
+
 func validateAssemblyTransform(transform AssemblyTransform) error {
 	for _, value := range transform.Position {
 		if !finiteWithin(value, -20, 20) {
