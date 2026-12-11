@@ -204,6 +204,8 @@ function addAssemblyPlacements(
   for (const placement of config.assembly.placements) {
     const asset = assetsByID.get(placement.asset_id);
     const resolvedPlacement = resolvedByID.get(placement.id);
+    // Hand equipment is displayed only at the server-resolved position.
+    if (placement.slot === "gear" && !resolvedPlacement) continue;
     const socket = new THREE.Group();
     const headBase = (placement.slot === "head" || placement.slot === "gear") ? bodyBases.get(placement.attachment_point) : undefined;
     applyPlacementTransform(socket, placement, asset, bodyHeight, config.pose, characterScale, resolvedPlacement,

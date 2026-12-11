@@ -20,7 +20,7 @@ import {
 } from "./api";
 import EditorShell from "./EditorShell";
 import { useAdminAccess } from "./AdminAccess";
-import { selectAssemblyPlacement } from "./assembly";
+import { selectAssemblyPlacement, rightHandProblem, assetAnchorID } from "./assembly";
 import type {
   AssemblyPlacement,
   AssemblyManifest,
@@ -73,6 +73,8 @@ export default function App() {
   const [lastExport, setLastExport] = useState<ExportJob | null>(null);
   const [exportJobs, setExportJobs] = useState<ExportJob[]>([]);
   const [modelAssets, setModelAssets] = useState<ModelAsset[]>([]);
+  const [assemblyError, setAssemblyError] = useState("");
+  const [assemblyPending, setAssemblyPending] = useState(false);
   const [assemblyManifest, setAssemblyManifest] = useState<AssemblyManifest | null>(null);
   const [assemblyTargets, setAssemblyTargets] = useState<AssemblyPointTarget[]>([]);
   const [isSaving, setIsSaving] = useState(false);
@@ -85,6 +87,7 @@ export default function App() {
   const [isUploadingAsset, setIsUploadingAsset] = useState(false);
   const [activeCategory, setActiveCategory] = useState<EditorCategory>(() => window.location.pathname.replace(/\/$/, "") === "/admin" ? "admin" : "body");
   const assemblyPreviewSequenceRef = useRef(0);
+  const manifestConfigRef = useRef<CharacterConfig | null>(null);
   const [status, setStatus] = useState("Готово");
   const [draftOwner, setDraftOwner] = useState<string | null>(null);
   const previousOwner = useRef<string | null>(null);
@@ -157,6 +160,9 @@ export default function App() {
     }
 
     const normalized = normalizeConfig(config, catalog);
+    setAssemblyManifest(null);
+    setAssemblyError("");
+    setAssemblyPending(false);
     const sequence = assemblyPreviewSequenceRef.current + 1;
     assemblyPreviewSequenceRef.current = sequence;
 
@@ -165,22 +171,30 @@ export default function App() {
       return;
     }
 
+    const incompatible = normalized.assembly.placements.filter(p => p.slot === "gear" && p.attachment_point === "right_hand")
+      .map(p => rightHandProblem(modelAssets.find(a => a.id === p.asset_id), normalized.assembly.placements, modelAssets)).find(Boolean);
+    if (incompatible) { setAssemblyError(incompatible); return; }
+    setAssemblyPending(true);
     const timeout = window.setTimeout(() => {
       void previewAssembly(normalized)
         .then((manifest) => {
           if (assemblyPreviewSequenceRef.current === sequence) {
+            manifestConfigRef.current = config;
             setAssemblyManifest(manifest);
+            setAssemblyPending(false);
           }
         })
-        .catch(() => {
+        .catch((error) => {
           if (assemblyPreviewSequenceRef.current === sequence) {
             setAssemblyManifest(null);
+            setAssemblyError(`Не удалось собрать модель: ${getErrorMessage(error)}`);
+            setAssemblyPending(false);
           }
         });
     }, 350);
 
-    return () => window.clearTimeout(timeout);
-  }, [catalog, config]);
+    return () => { window.clearTimeout(timeout); assemblyPreviewSequenceRef.current++; };
+  }, [catalog, config, modelAssets]);
 
   async function boot() {
     setIsLoading(true);
@@ -461,6 +475,10 @@ export default function App() {
   }
 
   function addAssemblyPlacement(asset: ModelAsset, attachmentPoint = asset.attachment_point) {
+    if (asset.slot === "gear" && attachmentPoint === "right_hand") {
+      const problem = rightHandProblem(asset, config.assembly.placements, modelAssets);
+      if (problem) { setStatus(problem); return; }
+    }
     const placement = placementForAsset(asset, attachmentPoint);
     setConfig((current) => ({
       ...current,
@@ -512,7 +530,8 @@ export default function App() {
 
   async function syncAssemblyManifest(projectID: string) {
     const manifest = await getProjectAssembly(projectID);
-    setAssemblyManifest(manifest);
+    manifestConfigRef.current = config;
+            setAssemblyManifest(manifest);
     return manifest;
   }
 
@@ -523,7 +542,8 @@ export default function App() {
     }
     try {
       const manifest = await previewAssembly(normalizeConfig(config, catalog));
-      setAssemblyManifest(manifest);
+      manifestConfigRef.current = config;
+            setAssemblyManifest(manifest);
       setStatus(`Assembly preview: ${manifest.placements.length} placements`);
     } catch (error) {
       setStatus(`Ошибка assembly preview: ${getErrorMessage(error)}`);
@@ -532,11 +552,13 @@ export default function App() {
 
   return (
     <EditorShell
+      assemblyError={assemblyError}
+      assemblyPending={assemblyPending}
       downloadMessage={downloadMessage}
       downloadError={downloadError}
       onDownloadSTL={() => void downloadCurrentSTL()}
       activeCategory={activeCategory}
-      assemblyManifest={assemblyManifest}
+      assemblyManifest={manifestConfigRef.current === config ? assemblyManifest : null}
       assemblyTargets={assemblyTargets}
       catalog={catalog}
       config={config}
@@ -663,7 +685,7 @@ function placementForAsset(asset: ModelAsset, attachmentPoint = asset.attachment
     id: makeClientID("placement"),
     slot: asset.slot,
     attachment_point: attachmentPoint,
-    asset_point_id: asset.assembly_points[0]?.id ?? asset.attachment_point,
+    asset_point_id: assetAnchorID(asset),
     asset_id: asset.id,
     transform: {
       position: [0, 0, 0],

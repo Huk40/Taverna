@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { rightHandItems, rightHandProblem } from "./assembly";
 import CharacterPreview from "./CharacterPreview";
 import AssetPreview from "./AssetPreview";
 import AssetLibrary, { assetSlotLabels } from "./AssetLibrary";
@@ -49,6 +50,8 @@ import type {
 } from "./types";
 
 type EditorShellProps = {
+  assemblyError: string;
+  assemblyPending: boolean;
   downloadMessage: string;
   downloadError: string;
   onDownloadSTL: () => void;
@@ -99,6 +102,8 @@ type EditorShellProps = {
 };
 
 export default function EditorShell({
+  assemblyError,
+  assemblyPending,
   downloadMessage,
   downloadError,
   onDownloadSTL,
@@ -173,7 +178,7 @@ export default function EditorShell({
               onChange={(event) => onScaleChange(Math.round(Number(event.target.value)))} />
           </label>
           <button className="topbar-button primary-action" type="button" onClick={onDownloadSTL}
-            disabled={isExporting || !catalog || config.assembly.placements.length === 0}>
+            disabled={isExporting || assemblyPending || !!assemblyError || !catalog || config.assembly.placements.length === 0}>
             <FileDown size={18} /> {isExporting ? "Подготовка…" : "Скачать STL"}
           </button>
           <AccountControl projects={projects} selectedProjectId={selectedProjectId} isSaving={isSaving} isLoading={isLoading}
@@ -193,11 +198,11 @@ export default function EditorShell({
           <nav className="model-tabs" aria-label="Выбор деталей">
             <button type="button" aria-pressed={modelCategory === "body"} onClick={() => onActiveCategoryChange("body")}>Тело</button>
             <button type="button" aria-pressed={modelCategory === "head"} onClick={() => onActiveCategoryChange("head")}>Голова</button>
-            <button type="button" aria-pressed={modelCategory === "gear"} onClick={() => onActiveCategoryChange("gear")}>Предметы</button>
+            <button type="button" aria-pressed={modelCategory === "gear"} onClick={() => onActiveCategoryChange("gear")}>Правая рука</button>
           </nav>
           {catalog && (modelCategory === "gear"
             ? <GearPanel assets={modelAssets} placements={config.assembly.placements} disabled={isExporting}
-                onAdd={onAddAssemblyPlacement} onRemove={onRemoveAssemblyPlacement} onUpdate={onUpdateAssemblyPlacement} />
+                onAdd={onAddAssemblyPlacement} onRemove={onRemoveAssemblyPlacement} />
             : <AssetLibrary compact disabled={isExporting} key={modelCategory} assets={modelAssets} slot={modelCategory}
                 placements={config.assembly.placements} onAdd={onAddAssemblyPlacement} />)}
           <div className="print-note">
@@ -206,6 +211,8 @@ export default function EditorShell({
               Показывать крепления
             </label>
             {showAssemblyGuides && <p className="assembly-guides-legend">Жёлтый — точка крепления, голубой — якорь модели, зелёный — начало координат модели.</p>}
+            {assemblyError && <p className="download-error" role="alert">{assemblyError}</p>}
+            {assemblyPending && <p role="status">Проверяем сборку…</p>}
             {status !== "Готово" && <p role="status">{status}</p>}
             <p>Высота — вместе с подставкой. Проверка сетки и поддержек — в слайсере.</p>
             {downloadError ? <p className="download-error" role="alert">{downloadError}</p>
@@ -223,60 +230,40 @@ type GearPanelProps = {
   disabled: boolean;
   onAdd: (asset: ModelAsset, attachmentPoint: string) => void;
   onRemove: (id: string) => void;
-  onUpdate: (id: string, patch: Partial<AssemblyPlacement>) => void;
 };
 
-function GearPanel({ assets, placements, disabled, onAdd, onRemove, onUpdate }: GearPanelProps) {
-  const [hand, setHand] = useState<"right_hand" | "left_hand">("right_hand");
-  const equipped = placements.filter((placement) => placement.slot === "gear" && placement.attachment_point === hand);
-  return <section className="gear-editor" aria-label="Предметы в руках">
-    <div className="hand-tabs" role="group" aria-label="Рука для предмета">
-      <button type="button" aria-pressed={hand === "right_hand"} onClick={() => setHand("right_hand")}>Правая рука</button>
-      <button type="button" aria-pressed={hand === "left_hand"} onClick={() => setHand("left_hand")}>Левая рука</button>
-    </div>
+function GearPanel({ assets, placements, disabled, onAdd, onRemove }: GearPanelProps) {
+  const items = rightHandItems(assets);
+  const equipped = placements.filter(p => p.slot === "gear" && p.attachment_point === "right_hand");
+  return <section className="gear-editor" aria-label="Правая рука">
     <div className="equipped-items">
-      {equipped.length === 0 && <p className="empty-state">В этой руке пока нет предмета.</p>}
-      {equipped.map((placement) => {
-        const asset = assets.find((item) => item.id === placement.asset_id);
-        const updateTransform = (patch: Partial<AssemblyPlacement["transform"]>) =>
-          onUpdate(placement.id, { transform: { ...placement.transform, ...patch } });
+      <h2>Правая рука</h2>
+      {equipped.length === 0 && <p className="empty-state">Правая рука свободна.</p>}
+      {equipped.map(placement => {
+        const asset = assets.find(item => item.id === placement.asset_id);
+        const problem = rightHandProblem(asset, placements, assets);
         return <article className="equipped-item" key={placement.id}>
           <strong>{asset?.label ?? "Недоступный предмет"}</strong>
+          {problem && <p role="alert">{problem}</p>}
           <button className="gear-remove" type="button" disabled={disabled} onClick={() => onRemove(placement.id)}>
-            <X size={16} /> Убрать из руки
+            <X size={16} /> Снять предмет
           </button>
-          <details className="gear-adjustments">
-            <summary>Настроить положение</summary>
-            <fieldset className="gear-adjustment-fields" disabled={disabled}>
-              {!!asset?.assembly_points.length && <label className="field">
-                <span>Место хвата на модели</span>
-                <select value={placement.asset_point_id || asset.assembly_points[0].id}
-                  onChange={(event) => onUpdate(placement.id, { asset_point_id: event.target.value })}>
-                  {asset.assembly_points.map((point) => <option key={point.id} value={point.id}>{point.label || point.id}</option>)}
-                </select>
-              </label>}
-              <VectorControl label="Смещение" step={0.05} min={-20} max={20} value={placement.transform.position}
-                onChange={(position) => updateTransform({ position })} />
-              <VectorControl label="Поворот, °" step={5} min={-360} max={360} value={placement.transform.rotation}
-                onChange={(rotation) => updateTransform({ rotation })} />
-              <label className="field">
-                <span>Масштаб предмета</span>
-                <input type="number" min={0.05} max={10} step={0.05} value={placement.transform.scale}
-                  onChange={(event) => {
-                    const scale = event.target.valueAsNumber;
-                    if (Number.isFinite(scale)) updateTransform({ scale: Math.min(10, Math.max(0.05, scale)) });
-                  }} />
-              </label>
-              <button className="wide-command" type="button" onClick={() => updateTransform({ position: [0, 0, 0], rotation: [0, 0, 0] })}>
-                Сбросить смещение и поворот
-              </button>
-            </fieldset>
-          </details>
         </article>;
       })}
+      {items.length === 0 && <p className="empty-state">В библиотеке пока нет предметов для правой руки.</p>}
+      {items.map(asset => {
+        const reason = rightHandProblem(asset, placements, assets);
+        const selected = equipped.some(p => p.asset_id === asset.id);
+        return <div key={asset.id}>
+          <button className="wide-command" type="button" aria-pressed={selected}
+            disabled={disabled || !!reason} aria-describedby={reason ? "gear-reason-" + asset.id : undefined}
+            onClick={() => onAdd(asset, "right_hand")}>
+            {asset.label}{selected ? " — выбран" : ""}
+          </button>
+          {reason && <p id={"gear-reason-" + asset.id}>{reason}</p>}
+        </div>;
+      })}
     </div>
-    <AssetLibrary compact assets={assets} slot="gear" placements={equipped} disabled={disabled}
-      onAdd={(asset) => onAdd(asset, hand)} />
   </section>;
 }
 
