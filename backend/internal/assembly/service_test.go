@@ -2,11 +2,17 @@ package assembly
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
+	"strings"
 	"testing"
 
 	"taverna/backend/internal/catalog"
+	"taverna/backend/internal/database"
 	"taverna/backend/internal/modelasset"
+	"taverna/backend/internal/testutil"
 )
 
 func TestSocketTransformUsesBodyHeight(t *testing.T) {
@@ -191,5 +197,94 @@ func TestManifestForConfigBuildsPreviewWithoutSavedProject(t *testing.T) {
 	}
 	if len(manifest.Placements) != 0 {
 		t.Fatalf("placements = %d", len(manifest.Placements))
+	}
+}
+
+func TestManifestForConfigChecksHandAnchors(t *testing.T) {
+	ctx := t.Context()
+	pool := testutil.Database(t)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	if err := database.RunMigrations(ctx, pool, "../../migrations", logger); err != nil {
+		t.Fatal(err)
+	}
+	catalogService, err := catalog.NewService()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const bodyID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	const gearID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	_, err = pool.Exec(ctx, `INSERT INTO model_assets
+ (id,label,slot,attachment_point,file_name,content_type,format,size_bytes,storage_path,assembly_points)
+ VALUES ($1,'Body','body','body_core','body.obj','text/plain','obj',1,'/test/body.obj','[]'),
+        ($2,'Staff','gear','right_hand','staff.obj','text/plain','obj',1,'/test/staff.obj','[{"id":"grip"}]')`, bodyID, gearID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(nil, modelasset.NewRepository(pool), catalogService)
+
+	for _, hand := range []string{"right_hand", "left_hand"} {
+		t.Run(hand, func(t *testing.T) {
+			for _, tt := range []struct {
+				name      string
+				withBody  bool
+				hasAnchor bool
+				wantErr   bool
+			}{
+				{"missing_anchor", true, false, true},
+				{"missing_body", false, true, true},
+				{"matching_anchor", true, true, false},
+			} {
+				t.Run(tt.name, func(t *testing.T) {
+					points := []modelasset.AssemblyPoint{{ID: "body_core"}}
+					if tt.hasAnchor {
+						points = append(points, modelasset.AssemblyPoint{
+							ID: hand, Position: modelasset.Vector3{1, 2, 3},
+						})
+					}
+					raw, err := json.Marshal(points)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if _, err := pool.Exec(ctx, "UPDATE model_assets SET assembly_points=$2::jsonb WHERE id=$1", bodyID, string(raw)); err != nil {
+						t.Fatal(err)
+					}
+					config := catalogService.Catalog().Defaults
+					config.Assembly.Placements = []catalog.AssemblyPlacement{{
+						ID: "gear-placement", Slot: "gear", AssetID: gearID,
+						AttachmentPoint: hand, AssetPointID: "grip",
+						Transform: catalog.AssemblyTransform{Scale: 1},
+					}}
+					if tt.withBody {
+						config.Assembly.Placements = append(config.Assembly.Placements, catalog.AssemblyPlacement{
+							ID: "body-placement", Slot: "body", AssetID: bodyID,
+							AttachmentPoint: "body_core", AssetPointID: "body_core",
+							Transform: catalog.AssemblyTransform{Scale: 1},
+						})
+					}
+					manifest, err := service.ManifestForConfig(ctx, "preview", config)
+					if tt.wantErr {
+						if !errors.Is(err, ErrInvalidAssembly) {
+							t.Fatalf("expected ErrInvalidAssembly, got %v", err)
+						}
+						for _, fragment := range []string{"requires body anchor", "gear-placement", hand} {
+							if !strings.Contains(err.Error(), fragment) {
+								t.Fatalf("expected %q in error, got %v", fragment, err)
+							}
+						}
+						return
+					}
+					if err != nil {
+						t.Fatalf("expected valid manifest, got %v", err)
+					}
+					if len(manifest.Placements) != 2 {
+						t.Fatalf("placements=%d, want 2", len(manifest.Placements))
+					}
+					gear := manifest.Placements[0]
+					if gear.ID != "gear-placement" || gear.SocketTransform.Position != ([3]float64{1, 2.96, 3}) {
+						t.Fatalf("gear must follow body hand anchor: %+v", gear)
+					}
+				})
+			}
+		})
 	}
 }
