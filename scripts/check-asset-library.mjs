@@ -39,17 +39,28 @@ try {
   const updated = await call(`/api/model-assets/${assetID}`, { method: "PUT", headers: json(auth), body: JSON.stringify({ label: "Updated test sword" }) });
   assert.equal(updated.label, "Updated test sword");
   const catalog = await call("/api/catalog");
-  const config = { ...catalog.defaults, assembly: { placements: [{
+  const transform = { position: [0, 0, 0], rotation: [0, 0, 0], scale: 1 };
+  const sword = {
     id: "test-placement", slot: "gear", attachment_point: "right_hand", asset_id: assetID,
-    asset_point_id: asset.assembly_points[0].id,
-    transform: { position: [0, 0, 0], rotation: [0, 0, 0], scale: 1 },
-  }] } };
+    asset_point_id: asset.assembly_points[0].id, transform,
+  };
+  const withoutBody = { ...catalog.defaults, assembly: { placements: [sword] } };
+  const rejected = await call("/api/assembly/preview", { method: "POST", headers: json(), body: JSON.stringify({ config: withoutBody }) }, 400);
+  assert.match(rejected.error, /requires body anchor "right_hand"/);
+
+  const bodies = await call("/api/model-assets?slot=body");
+  const body = bodies.find((item) => item.file_name === "male-body.glb");
+  assert.ok(body?.assembly_points.some((point) => point.id === "right_hand"), "Seed male-body.glb with a right_hand anchor before running this check");
+  const config = { ...catalog.defaults, assembly: { placements: [{
+    id: "test-body", slot: "body", attachment_point: "body_core", asset_id: body.id,
+    asset_point_id: "body_core", transform,
+  }, sword] } };
   const manifest = await call("/api/assembly/preview", { method: "POST", headers: json(), body: JSON.stringify({ config }) });
-  assert.equal(manifest.placements[0].asset.id, assetID);
-  assert.ok(manifest.placements[0].world_bounds);
+  assert.ok(manifest.placements.find((placement) => placement.asset.id === assetID)?.world_bounds);
   const project = await call("/api/projects", { method: "POST", headers: json(auth), body: JSON.stringify({ name: "Asset library integration check", config }) }, 201);
   projectID = project.id;
-  assert.equal((await call(`/api/projects/${projectID}`, { headers: auth })).config.assembly.placements[0].asset_id, assetID);
+  const reopened = await call(`/api/projects/${projectID}`, { headers: auth });
+  assert.ok(reopened.config.assembly.placements.some((placement) => placement.asset_id === assetID));
   await call(`/api/model-assets/${assetID}`, { method: "DELETE", headers: auth }, 409);
   await call(`/api/model-assets/${assetID}`, { method: "PUT", headers: json(auth), body: JSON.stringify({ assembly_points: [{ ...asset.assembly_points[0], id: "renamed-anchor" }] }) }, 409);
   console.log("PASS: admin access, upload, public library/file, category filters, update, assembly, save/reopen and reference protection");
