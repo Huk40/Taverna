@@ -129,6 +129,10 @@ func (b *ArtifactBuilder) buildOBJ(ctx context.Context, jobID string, manifest a
 }
 
 func (b *ArtifactBuilder) buildSTL(ctx context.Context, jobID string, manifest assembly.Manifest) (ArtifactResult, error) {
+	data, err := buildPrintSTL(ctx, manifest)
+	if err != nil {
+		return ArtifactResult{}, err
+	}
 	if err := os.MkdirAll(b.storageDir, 0o755); err != nil {
 		return ArtifactResult{}, fmt.Errorf("create export artifact storage: %w", err)
 	}
@@ -139,7 +143,6 @@ func (b *ArtifactBuilder) buildSTL(ctx context.Context, jobID string, manifest a
 	if err != nil {
 		return ArtifactResult{}, fmt.Errorf("create STL artifact: %w", err)
 	}
-
 	completed := false
 	defer func() {
 		_ = file.Close()
@@ -147,7 +150,12 @@ func (b *ArtifactBuilder) buildSTL(ctx context.Context, jobID string, manifest a
 			_ = os.Remove(storagePath)
 		}
 	}()
-	writer := bufio.NewWriter(contextWriter{ctx, file})
+	if _, err := (contextWriter{ctx, file}).Write(data); err != nil {
+		return ArtifactResult{}, fmt.Errorf("write STL artifact: %w", err)
+	}
+	if err := file.Close(); err != nil {
+		return ArtifactResult{}, fmt.Errorf("close STL artifact: %w", err)
+	}
 	result := ArtifactResult{
 		Kind:           "assembled_stl",
 		FileName:       fileName,
@@ -155,64 +163,15 @@ func (b *ArtifactBuilder) buildSTL(ctx context.Context, jobID string, manifest a
 		ContentType:    "model/stl",
 		StoragePath:    storagePath,
 		URL:            "/api/exports/" + jobID + "/artifact",
+		SizeBytes:      int64(len(data)),
 		IncludedAssets: []string{},
 		SkippedAssets:  []string{},
 		Warnings:       []string{},
 	}
-	totalTriangles := 0
-	solidName := sanitizeOBJName("taverna_" + jobID)
-
-	if _, err := fmt.Fprintf(writer, "solid %s\n", solidName); err != nil {
-		_ = file.Close()
-		return ArtifactResult{}, fmt.Errorf("write STL header: %w", err)
-	}
-
 	for _, placement := range manifest.Placements {
-		if placement.Asset.Format != modelasset.FormatOBJ && placement.Asset.Format != modelasset.FormatSTL && placement.Asset.Format != modelasset.FormatGLB && placement.Asset.Format != modelasset.FormatGLTF && placement.Asset.Format != modelasset.Format3MF {
-			return ArtifactResult{}, fmt.Errorf("asset %s has unsupported STL format %s", placement.Asset.ID, placement.Asset.Format)
-		}
-		if strings.TrimSpace(placement.Asset.StoragePath) == "" {
-			return ArtifactResult{}, fmt.Errorf("asset %s has no storage path", placement.Asset.ID)
-		}
-		triangleCount, err := visitSTLPlacementContext(ctx, func(a, b, c [3]float64) error {
-			totalTriangles++
-			if totalTriangles > 1_000_000 {
-				return errors.New("too many export triangles")
-			}
-			return writeSTLFacet(writer, a, b, c)
-		}, placement)
-		if err != nil {
-			return ArtifactResult{}, fmt.Errorf("asset %s: %w", placement.Asset.ID, err)
-		}
-		if triangleCount == 0 {
-			return ArtifactResult{}, fmt.Errorf("asset %s contains no triangles", placement.Asset.ID)
-		}
 		result.IncludedAssets = append(result.IncludedAssets, placement.Asset.ID)
 	}
-
-	if len(result.IncludedAssets) == 0 {
-		result.Warnings = append(result.Warnings, "no OBJ, STL, GLB, GLTF, or 3MF assets were included in the assembled artifact")
-	}
-
-	if _, err := fmt.Fprintf(writer, "endsolid %s\n", solidName); err != nil {
-		_ = file.Close()
-		return ArtifactResult{}, fmt.Errorf("write STL footer: %w", err)
-	}
-	if err := writer.Flush(); err != nil {
-		_ = file.Close()
-		return ArtifactResult{}, fmt.Errorf("flush STL artifact: %w", err)
-	}
-	if err := file.Close(); err != nil {
-		return ArtifactResult{}, fmt.Errorf("close STL artifact: %w", err)
-	}
-
-	info, err := os.Stat(storagePath)
-	if err != nil {
-		return ArtifactResult{}, fmt.Errorf("stat STL artifact: %w", err)
-	}
-	result.SizeBytes = info.Size()
 	completed = true
-
 	return result, nil
 }
 
@@ -316,10 +275,6 @@ func appendOBJPlacement(writer *bufio.Writer, state *objWriteState, placement as
 }
 
 type triangleWriter func(a, b, c [3]float64) error
-
-func appendSTLPlacement(writer *bufio.Writer, placement assembly.ResolvedPlacement) (int, error) {
-	return visitSTLPlacement(func(a, b, c [3]float64) error { return writeSTLFacet(writer, a, b, c) }, placement)
-}
 
 func visitSTLPlacement(writeFacet triangleWriter, placement assembly.ResolvedPlacement) (int, error) {
 	switch placement.Asset.Format {
@@ -565,32 +520,6 @@ func binarySTLTriangleCount(path string) (uint32, bool, error) {
 	return triangleCount, expectedSize == info.Size(), nil
 }
 
-func writeSTLFacet(writer *bufio.Writer, a [3]float64, b [3]float64, c [3]float64) error {
-	normal := triangleNormal(a, b, c)
-	if _, err := fmt.Fprintf(writer, "  facet normal %.6f %.6f %.6f\n", normal[0], normal[1], normal[2]); err != nil {
-		return err
-	}
-	if _, err := fmt.Fprintln(writer, "    outer loop"); err != nil {
-		return err
-	}
-	if _, err := fmt.Fprintf(writer, "      vertex %.6f %.6f %.6f\n", a[0], a[1], a[2]); err != nil {
-		return err
-	}
-	if _, err := fmt.Fprintf(writer, "      vertex %.6f %.6f %.6f\n", b[0], b[1], b[2]); err != nil {
-		return err
-	}
-	if _, err := fmt.Fprintf(writer, "      vertex %.6f %.6f %.6f\n", c[0], c[1], c[2]); err != nil {
-		return err
-	}
-	if _, err := fmt.Fprintln(writer, "    endloop"); err != nil {
-		return err
-	}
-	if _, err := fmt.Fprintln(writer, "  endfacet"); err != nil {
-		return err
-	}
-	return nil
-}
-
 func float32Vector(x float32, y float32, z float32) [3]float64 {
 	return [3]float64{float64(x), float64(y), float64(z)}
 }
@@ -615,43 +544,7 @@ func parseVector(values []string) ([3]float64, error) {
 }
 
 func applyTransform(vector [3]float64, transform assembly.Transform, translate bool) [3]float64 {
-	x := vector[0] * transform.Scale
-	y := vector[1] * transform.Scale
-	z := vector[2] * transform.Scale
-
-	x, y, z = rotateX(x, y, z, degreesToRadians(transform.Rotation[0]))
-	x, y, z = rotateY(x, y, z, degreesToRadians(transform.Rotation[1]))
-	x, y, z = rotateZ(x, y, z, degreesToRadians(transform.Rotation[2]))
-
-	if translate {
-		x += transform.Position[0]
-		y += transform.Position[1]
-		z += transform.Position[2]
-	}
-
-	return [3]float64{x, y, z}
-}
-
-func rotateX(x float64, y float64, z float64, angle float64) (float64, float64, float64) {
-	cos := math.Cos(angle)
-	sin := math.Sin(angle)
-	return x, y*cos - z*sin, y*sin + z*cos
-}
-
-func rotateY(x float64, y float64, z float64, angle float64) (float64, float64, float64) {
-	cos := math.Cos(angle)
-	sin := math.Sin(angle)
-	return x*cos + z*sin, y, -x*sin + z*cos
-}
-
-func rotateZ(x float64, y float64, z float64, angle float64) (float64, float64, float64) {
-	cos := math.Cos(angle)
-	sin := math.Sin(angle)
-	return x*cos - y*sin, x*sin + y*cos, z
-}
-
-func degreesToRadians(value float64) float64 {
-	return value * math.Pi / 180
+	return transform.Apply(vector, translate)
 }
 
 func normalizeVector(vector [3]float64) [3]float64 {

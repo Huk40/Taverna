@@ -81,3 +81,27 @@ test('equip, reselect, change body, persist and remove preserve other parts', ()
   assert.equal(rightHandProblem(staffAsset,restored,[bodyAsset('female'),staffAsset]),'');
   assert.deepEqual(restored.filter(p=>p.id!=='staff-instance'),[head,female]);
 });
+
+import * as THREE from "three";
+import { applyResolvedWorldTransform } from "../src/worldTransform.ts";
+
+test("server X-Y-Z staff rotation preserves grip, tip and off-axis vertex in the preview", () => {
+  const characterScale = 1.25;
+  const palm = [-0.615, 1.035, 0.05875];
+  const grip = [0, 0.8, 0];
+  const world = {position:[palm[0]-2, palm[1], palm[2]], rotation:[90,90,0], scale:2.5};
+  const parent = new THREE.Group();
+  parent.scale.setScalar(characterScale);
+  const staff = new THREE.Group();
+  parent.add(staff);
+  applyResolvedWorldTransform(staff, world, characterScale);
+  parent.updateMatrixWorld(true);
+  for (const [source, expected] of [
+    [grip, palm],
+    [[0, 1.8, 0], [palm[0]+2.5,palm[1],palm[2]]],
+    [[0.2, 0.8, 0.1], [palm[0],palm[1]-0.25,palm[2]-0.5]],
+  ]) {
+    const actual = staff.localToWorld(new THREE.Vector3(...source));
+    assert.ok(actual.distanceTo(new THREE.Vector3(...expected)) < 1e-8, `${actual.toArray()} !== ${expected}`);
+  }
+});

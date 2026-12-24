@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { assetFileURL } from "./api";
 import { loadModel, disposeModel } from "./modelLoader";
+import { applyResolvedWorldTransform } from "./worldTransform";
 import type {
   AssemblyManifest,
   AssemblyPlacement,
@@ -197,6 +198,7 @@ function addAssemblyPlacements(
         body.rotation.x + THREE.MathUtils.degToRad(neck.rotation[0]),
         body.rotation.y + THREE.MathUtils.degToRad(neck.rotation[1]),
         body.rotation.z + THREE.MathUtils.degToRad(neck.rotation[2]),
+        "ZYX",
       ),
     });
     headParentScale = body.scale.x;
@@ -259,6 +261,7 @@ function addAssemblyGuides(
     base.rotation.x + THREE.MathUtils.degToRad(userTransform.rotation[0]),
     base.rotation.y + THREE.MathUtils.degToRad(userTransform.rotation[1]),
     base.rotation.z + THREE.MathUtils.degToRad(userTransform.rotation[2]),
+    "ZYX",
   );
   group.add(targetMarker);
 
@@ -275,6 +278,7 @@ function addAssemblyGuides(
     THREE.MathUtils.degToRad(assetPoint.rotation[0]),
     THREE.MathUtils.degToRad(assetPoint.rotation[1]),
     THREE.MathUtils.degToRad(assetPoint.rotation[2]),
+    "ZYX",
   );
   socket.add(anchorMarker);
 
@@ -349,15 +353,7 @@ function applyPlacementTransform(
   parentScale = 1,
 ) {
   if (resolvedPlacement) {
-    const world = resolvedPlacement.world_transform;
-    const scale = Math.max(characterScale, 0.0001);
-    socket.position.set(world.position[0] / scale, world.position[1] / scale, world.position[2] / scale);
-    socket.rotation.set(
-      THREE.MathUtils.degToRad(world.rotation[0]),
-      THREE.MathUtils.degToRad(world.rotation[1]),
-      THREE.MathUtils.degToRad(world.rotation[2]),
-    );
-    socket.scale.setScalar(world.scale / scale);
+    applyResolvedWorldTransform(socket, resolvedPlacement.world_transform, characterScale);
     return;
   }
 
@@ -368,6 +364,7 @@ function applyPlacementTransform(
     base.rotation.x + THREE.MathUtils.degToRad(placement.transform.rotation[0] - assetPoint.rotation[0]),
     base.rotation.y + THREE.MathUtils.degToRad(placement.transform.rotation[1] - assetPoint.rotation[1]),
     base.rotation.z + THREE.MathUtils.degToRad(placement.transform.rotation[2] - assetPoint.rotation[2]),
+    "ZYX",
   );
   socket.scale.setScalar(placement.transform.scale * parentScale);
   const anchorOffset = tupleToVector3(assetPoint.position).multiplyScalar(placement.transform.scale * parentScale).applyEuler(socket.rotation);
@@ -382,6 +379,7 @@ function resolvedBaseTransform(placement: ResolvedAssemblyPlacement) {
       THREE.MathUtils.degToRad(socket.rotation[0]),
       THREE.MathUtils.degToRad(socket.rotation[1]),
       THREE.MathUtils.degToRad(socket.rotation[2]),
+      "ZYX",
     ),
   };
 }
