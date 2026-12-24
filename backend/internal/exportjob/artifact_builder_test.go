@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -76,6 +77,7 @@ func TestArtifactBuilderAssemblesSTLFromOBJPlacement(t *testing.T) {
 	builder := NewArtifactBuilder(t.TempDir())
 	result, err := builder.Build(context.Background(), "job-1", assembly.Manifest{
 		ProjectID: "project-1",
+		ScaleMM:   32, CharacterScale: 1,
 		Placements: []assembly.ResolvedPlacement{{
 			ID: "placement-1",
 			Asset: assembly.ModelAssetRef{
@@ -113,19 +115,7 @@ func TestArtifactBuilderAssemblesSTLFromOBJPlacement(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read assembled STL: %v", err)
 	}
-	text := string(raw)
-	if !strings.Contains(text, "solid taverna_job-1") {
-		t.Fatalf("assembled STL missing solid header:\n%s", text)
-	}
-	if !strings.Contains(text, "vertex 1.000000 2.000000 3.000000") {
-		t.Fatalf("assembled STL missing translated origin vertex:\n%s", text)
-	}
-	if !strings.Contains(text, "vertex 3.000000 2.000000 3.000000") {
-		t.Fatalf("assembled STL missing scaled x vertex:\n%s", text)
-	}
-	if !strings.Contains(text, "facet normal 0.000000 0.000000 1.000000") {
-		t.Fatalf("assembled STL missing recalculated normal:\n%s", text)
-	}
+	assertPrintArtifact(t, raw, [4][3]float64{{0, -1, 0}, {-0.96, -15.04, 16}, {15.04, -15.04, 16}, {-0.96, -15.04, 32}})
 }
 
 func TestArtifactBuilderAssemblesSTLPlacement(t *testing.T) {
@@ -148,6 +138,7 @@ endsolid blade
 	builder := NewArtifactBuilder(t.TempDir())
 	result, err := builder.Build(context.Background(), "job-1", assembly.Manifest{
 		ProjectID: "project-1",
+		ScaleMM:   32, CharacterScale: 1,
 		Placements: []assembly.ResolvedPlacement{{
 			ID: "placement-1",
 			Asset: assembly.ModelAssetRef{
@@ -175,13 +166,7 @@ endsolid blade
 	if err != nil {
 		t.Fatalf("read assembled STL: %v", err)
 	}
-	text := string(raw)
-	if !strings.Contains(text, "vertex 0.500000 -1.000000 2.000000") {
-		t.Fatalf("assembled STL missing transformed origin vertex:\n%s", text)
-	}
-	if !strings.Contains(text, "vertex 0.500000 1.000000 2.000000") {
-		t.Fatalf("assembled STL missing transformed y vertex:\n%s", text)
-	}
+	assertPrintArtifact(t, raw, [4][3]float64{{1, 0, 0}, {8, -6.08, 0}, {8, -6.08, 32}, {8, -38.08, 0}})
 }
 
 func TestArtifactBuilderAssemblesBinarySTLPlacement(t *testing.T) {
@@ -198,6 +183,7 @@ func TestArtifactBuilderAssemblesBinarySTLPlacement(t *testing.T) {
 	builder := NewArtifactBuilder(t.TempDir())
 	result, err := builder.Build(context.Background(), "job-1", assembly.Manifest{
 		ProjectID: "project-1",
+		ScaleMM:   32, CharacterScale: 1,
 		Placements: []assembly.ResolvedPlacement{{
 			ID: "placement-1",
 			Asset: assembly.ModelAssetRef{
@@ -225,13 +211,7 @@ func TestArtifactBuilderAssemblesBinarySTLPlacement(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read assembled STL: %v", err)
 	}
-	text := string(raw)
-	if !strings.Contains(text, "vertex 0.500000 -1.000000 2.000000") {
-		t.Fatalf("assembled STL missing transformed binary origin vertex:\n%s", text)
-	}
-	if !strings.Contains(text, "vertex 0.500000 1.000000 2.000000") {
-		t.Fatalf("assembled STL missing transformed binary y vertex:\n%s", text)
-	}
+	assertPrintArtifact(t, raw, [4][3]float64{{1, 0, 0}, {8, -6.08, 0}, {8, -6.08, 32}, {8, -38.08, 0}})
 }
 
 func TestArtifactBuilderAssemblesSTLFromGLBPlacement(t *testing.T) {
@@ -246,6 +226,7 @@ func TestArtifactBuilderAssemblesSTLFromGLBPlacement(t *testing.T) {
 	builder := NewArtifactBuilder(t.TempDir())
 	result, err := builder.Build(context.Background(), "job-1", assembly.Manifest{
 		ProjectID: "project-1",
+		ScaleMM:   32, CharacterScale: 1,
 		Placements: []assembly.ResolvedPlacement{{
 			ID: "placement-1",
 			Asset: assembly.ModelAssetRef{
@@ -273,16 +254,7 @@ func TestArtifactBuilderAssemblesSTLFromGLBPlacement(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read assembled STL: %v", err)
 	}
-	text := string(raw)
-	if !strings.Contains(text, "vertex 1.000000 2.000000 3.000000") {
-		t.Fatalf("assembled STL missing transformed GLB origin vertex:\n%s", text)
-	}
-	if !strings.Contains(text, "vertex 3.000000 2.000000 3.000000") {
-		t.Fatalf("assembled STL missing transformed GLB x vertex:\n%s", text)
-	}
-	if !strings.Contains(text, "facet normal 0.000000 0.000000 1.000000") {
-		t.Fatalf("assembled STL missing GLB facet normal:\n%s", text)
-	}
+	assertPrintArtifact(t, raw, [4][3]float64{{0, -1, 0}, {-0.96, -15.04, 16}, {15.04, -15.04, 16}, {-0.96, -15.04, 32}})
 }
 
 func TestArtifactBuilderAssemblesSTLFromGLTFPlacement(t *testing.T) {
@@ -293,6 +265,7 @@ func TestArtifactBuilderAssemblesSTLFromGLTFPlacement(t *testing.T) {
 	builder := NewArtifactBuilder(t.TempDir())
 	result, err := builder.Build(context.Background(), "job-1", assembly.Manifest{
 		ProjectID: "project-1",
+		ScaleMM:   32, CharacterScale: 1,
 		Placements: []assembly.ResolvedPlacement{{
 			ID: "placement-1",
 			Asset: assembly.ModelAssetRef{
@@ -320,16 +293,7 @@ func TestArtifactBuilderAssemblesSTLFromGLTFPlacement(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read assembled STL: %v", err)
 	}
-	text := string(raw)
-	if !strings.Contains(text, "vertex 1.000000 2.000000 3.000000") {
-		t.Fatalf("assembled STL missing transformed GLTF origin vertex:\n%s", text)
-	}
-	if !strings.Contains(text, "vertex 3.000000 2.000000 3.000000") {
-		t.Fatalf("assembled STL missing transformed GLTF x vertex:\n%s", text)
-	}
-	if !strings.Contains(text, "facet normal 0.000000 0.000000 1.000000") {
-		t.Fatalf("assembled STL missing GLTF facet normal:\n%s", text)
-	}
+	assertPrintArtifact(t, raw, [4][3]float64{{0, -1, 0}, {-0.96, -15.04, 16}, {15.04, -15.04, 16}, {-0.96, -15.04, 32}})
 }
 
 func TestArtifactBuilderAssemblesSTLFrom3MFPlacement(t *testing.T) {
@@ -340,6 +304,7 @@ func TestArtifactBuilderAssemblesSTLFrom3MFPlacement(t *testing.T) {
 	builder := NewArtifactBuilder(t.TempDir())
 	result, err := builder.Build(context.Background(), "job-1", assembly.Manifest{
 		ProjectID: "project-1",
+		ScaleMM:   32, CharacterScale: 1,
 		Placements: []assembly.ResolvedPlacement{{
 			ID: "placement-1",
 			Asset: assembly.ModelAssetRef{
@@ -367,15 +332,22 @@ func TestArtifactBuilderAssemblesSTLFrom3MFPlacement(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read assembled STL: %v", err)
 	}
-	text := string(raw)
-	if !strings.Contains(text, "vertex 1.000000 2.000000 3.000000") {
-		t.Fatalf("assembled STL missing transformed 3MF origin vertex:\n%s", text)
+	assertPrintArtifact(t, raw, [4][3]float64{{0, -1, 0}, {-0.96, -15.04, 16}, {15.04, -15.04, 16}, {-0.96, -15.04, 32}})
+}
+
+func assertPrintArtifact(t *testing.T, raw []byte, want [4][3]float64) {
+	t.Helper()
+	if len(raw) != 84+257*50 || binary.LittleEndian.Uint32(raw[80:84]) != 257 {
+		t.Fatalf("invalid print STL size: %d", len(raw))
 	}
-	if !strings.Contains(text, "vertex 3.000000 2.000000 3.000000") {
-		t.Fatalf("assembled STL missing transformed 3MF x vertex:\n%s", text)
-	}
-	if !strings.Contains(text, "facet normal 0.000000 0.000000 1.000000") {
-		t.Fatalf("assembled STL missing 3MF facet normal:\n%s", text)
+	for i, point := range want {
+		for axis, expected := range point {
+			offset := 84 + 12*i + 4*axis
+			actual := float64(math.Float32frombits(binary.LittleEndian.Uint32(raw[offset : offset+4])))
+			if math.Abs(actual-expected) > 0.00001 {
+				t.Fatalf("triangle point %d axis %d: got %f, want %f", i, axis, actual, expected)
+			}
+		}
 	}
 }
 

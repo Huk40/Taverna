@@ -367,20 +367,23 @@ func geometryBoundsCorners(bounds modelasset.GeometryBounds) [8][3]float64 {
 	}
 }
 
-func applyTransform(vector [3]float64, transform Transform) [3]float64 {
-	x := vector[0] * transform.Scale
-	y := vector[1] * transform.Scale
-	z := vector[2] * transform.Scale
-
-	x, y, z = rotateX(x, y, z, degreesToRadians(transform.Rotation[0]))
-	x, y, z = rotateY(x, y, z, degreesToRadians(transform.Rotation[1]))
-	x, y, z = rotateZ(x, y, z, degreesToRadians(transform.Rotation[2]))
-
-	return [3]float64{
-		round(x + transform.Position[0]),
-		round(y + transform.Position[1]),
-		round(z + transform.Position[2]),
+func (transform Transform) Apply(vector [3]float64, translate bool) [3]float64 {
+	result := rotateVector([3]float64{
+		vector[0] * transform.Scale,
+		vector[1] * transform.Scale,
+		vector[2] * transform.Scale,
+	}, transform.Rotation)
+	if translate {
+		for axis := range result {
+			result[axis] += transform.Position[axis]
+		}
 	}
+	return result
+}
+
+func applyTransform(vector [3]float64, transform Transform) [3]float64 {
+	result := transform.Apply(vector, true)
+	return [3]float64{round(result[0]), round(result[1]), round(result[2])}
 }
 
 type assemblyBoundsAccumulator struct {

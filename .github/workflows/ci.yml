@@ -88,6 +88,7 @@ jobs:
           node scripts/check-asset-library.mjs
           node scripts/check-starter-characters.mjs
           node scripts/check-print-stl.mjs
+          node scripts/check-staff-stl.mjs
       - name: Container logs
         if: failure()
         run: docker compose logs --tail=100
