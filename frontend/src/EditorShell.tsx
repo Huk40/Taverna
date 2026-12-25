@@ -39,6 +39,7 @@ import type {
   EditorCategory,
   ExportJob,
   GeometryMetadata,
+  Hand,
   ModelAsset,
   ModelAssetAssemblyPoint,
   Part,
@@ -166,7 +167,12 @@ export default function EditorShell({
     </main>;
   }
 
-  const modelCategory = activeCategory === "gear" ? "gear" : activeCategory === "head" ? "head" : "body";
+  const modelCategory =
+    activeCategory === "head" ||
+    activeCategory === "right_hand" ||
+    activeCategory === "left_hand"
+      ? activeCategory
+      : "body";
   return (
     <main className="editor-shell minimal-editor">
       <header className="minimal-topbar">
@@ -198,10 +204,11 @@ export default function EditorShell({
           <nav className="model-tabs" aria-label="Выбор деталей">
             <button type="button" aria-pressed={modelCategory === "body"} onClick={() => onActiveCategoryChange("body")}>Тело</button>
             <button type="button" aria-pressed={modelCategory === "head"} onClick={() => onActiveCategoryChange("head")}>Голова</button>
-            <button type="button" aria-pressed={modelCategory === "gear"} onClick={() => onActiveCategoryChange("gear")}>Правая рука</button>
+            <button type="button" aria-pressed={modelCategory === "right_hand"} onClick={() => onActiveCategoryChange("right_hand")}>Правая рука</button>
+            <button type="button" aria-pressed={modelCategory === "left_hand"} onClick={() => onActiveCategoryChange("left_hand")}>Левая рука</button>
           </nav>
-          {catalog && (modelCategory === "gear"
-            ? <GearPanel assets={modelAssets} placements={config.assembly.placements} disabled={isExporting}
+          {catalog && (modelCategory === "right_hand" || modelCategory === "left_hand"
+            ? <GearPanel hand={modelCategory} assets={modelAssets} placements={config.assembly.placements} disabled={isExporting}
                 onAdd={onAddAssemblyPlacement} onRemove={onRemoveAssemblyPlacement} />
             : <AssetLibrary compact disabled={isExporting} key={modelCategory} assets={modelAssets} slot={modelCategory}
                 placements={config.assembly.placements} onAdd={onAddAssemblyPlacement} />)}
@@ -230,6 +237,7 @@ type GearPanelProps = {
   disabled: boolean;
   onAdd: (asset: ModelAsset, attachmentPoint: string) => void;
   onRemove: (id: string) => void;
+  hand: Hand;
 };
 
 function GearPanel({ assets, placements, disabled, onAdd, onRemove }: GearPanelProps) {
@@ -1767,7 +1775,7 @@ function formatGeometryNumber(value: number): string {
 }
 
 function isSlotCategory(category: EditorCategory): category is SlotID {
-  return !["admin", "assembly", "color", "projects", "export"].includes(category);
+  return !["admin", "assembly", "color", "projects", "export", "right_hand", "left_hand"].includes(category);
 }
 
 function categoryTitle(category: EditorCategory, catalog: Catalog | null): string {
@@ -1775,6 +1783,10 @@ function categoryTitle(category: EditorCategory, catalog: Catalog | null): strin
     return catalog?.slots.find((slot) => slot.id === category)?.label ?? category;
   }
   switch (category) {
+    case "right_hand":
+      return "Правая рука";
+    case "left_hand":
+      return "Левая рука";
     case "color":
       return "Color";
     case "admin":

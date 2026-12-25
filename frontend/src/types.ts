@@ -229,7 +229,7 @@ export type AssemblyManifest = {
   warnings: string[];
 };
 
-export type EditorCategory = SlotID | "admin" | "assembly" | "color" | "projects" | "export";
+export type EditorCategory = SlotID | Hand | "admin" | "assembly" | "color" | "projects" | "export";
 
 export type PrintReadiness = {
   maxScale: number;
@@ -240,3 +240,5 @@ export type PrintReadiness = {
   selectedPartCount: number;
   uploadedAssetCount: number;
 };
+
+export type Hand = "right_hand" | "left_hand";
