@@ -20,7 +20,7 @@ import {
 } from "./api";
 import EditorShell from "./EditorShell";
 import { useAdminAccess } from "./AdminAccess";
-import { selectAssemblyPlacement, rightHandProblem, assetAnchorID } from "./assembly";
+import { selectAssemblyPlacement, handProblem, assemblyHandProblem, isHand, assetAnchorID } from "./assembly";
 import type {
   AssemblyPlacement,
   AssemblyManifest,
@@ -171,8 +171,7 @@ export default function App() {
       return;
     }
 
-    const incompatible = normalized.assembly.placements.filter(p => p.slot === "gear" && p.attachment_point === "right_hand")
-      .map(p => rightHandProblem(modelAssets.find(a => a.id === p.asset_id), normalized.assembly.placements, modelAssets)).find(Boolean);
+    const incompatible = assemblyHandProblem(normalized.assembly.placements, modelAssets);
     if (incompatible) { setAssemblyError(incompatible); return; }
     setAssemblyPending(true);
     const timeout = window.setTimeout(() => {
@@ -411,6 +410,8 @@ export default function App() {
   async function downloadCurrentSTL() {
     if (!catalog || !config.assembly.placements.length || downloadBusyRef.current) return;
     const snapshot = normalizeConfig(config, catalog);
+    const problem = assemblyHandProblem(snapshot.assembly.placements, modelAssets);
+    if (problem) { setDownloadError(problem); return; }
     downloadBusyRef.current = true;
     setIsExporting(true);
     setDownloadMessage("Подготавливаем STL…");
@@ -475,8 +476,8 @@ export default function App() {
   }
 
   function addAssemblyPlacement(asset: ModelAsset, attachmentPoint = asset.attachment_point) {
-    if (asset.slot === "gear" && attachmentPoint === "right_hand") {
-      const problem = rightHandProblem(asset, config.assembly.placements, modelAssets);
+    if (asset.slot === "gear" && isHand(attachmentPoint)) {
+      const problem = handProblem(asset, config.assembly.placements, modelAssets, attachmentPoint);
       if (problem) { setStatus(problem); return; }
     }
     const placement = placementForAsset(asset, attachmentPoint);

@@ -24,7 +24,7 @@ import {
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { rightHandItems, rightHandProblem } from "./assembly";
+import { handItems, handProblem } from "./assembly";
 import CharacterPreview from "./CharacterPreview";
 import AssetPreview from "./AssetPreview";
 import AssetLibrary, { assetSlotLabels } from "./AssetLibrary";
@@ -240,16 +240,17 @@ type GearPanelProps = {
   hand: Hand;
 };
 
-function GearPanel({ assets, placements, disabled, onAdd, onRemove }: GearPanelProps) {
-  const items = rightHandItems(assets);
-  const equipped = placements.filter(p => p.slot === "gear" && p.attachment_point === "right_hand");
-  return <section className="gear-editor" aria-label="Правая рука">
+function GearPanel({ assets, placements, disabled, onAdd, onRemove, hand }: GearPanelProps) {
+  const items = handItems(assets, hand);
+  const equipped = placements.filter(p => p.slot === "gear" && p.attachment_point === hand);
+  const title = hand === "right_hand" ? "Правая рука" : "Левая рука";
+  return <section className="gear-editor" aria-label={title}>
     <div className="equipped-items">
-      <h2>Правая рука</h2>
-      {equipped.length === 0 && <p className="empty-state">Правая рука свободна.</p>}
+      <h2>{title}</h2>
+      {equipped.length === 0 && <p className="empty-state">{title} свободна.</p>}
       {equipped.map(placement => {
         const asset = assets.find(item => item.id === placement.asset_id);
-        const problem = rightHandProblem(asset, placements, assets);
+        const problem = handProblem(asset, placements, assets, hand);
         return <article className="equipped-item" key={placement.id}>
           <strong>{asset?.label ?? "Недоступный предмет"}</strong>
           {problem && <p role="alert">{problem}</p>}
@@ -258,14 +259,14 @@ function GearPanel({ assets, placements, disabled, onAdd, onRemove }: GearPanelP
           </button>
         </article>;
       })}
-      {items.length === 0 && <p className="empty-state">В библиотеке пока нет предметов для правой руки.</p>}
+      {items.length === 0 && <p className="empty-state">В библиотеке пока нет предметов для этой руки.</p>}
       {items.map(asset => {
-        const reason = rightHandProblem(asset, placements, assets);
+        const reason = handProblem(asset, placements, assets, hand);
         const selected = equipped.some(p => p.asset_id === asset.id);
         return <div key={asset.id}>
           <button className="wide-command" type="button" aria-pressed={selected}
             disabled={disabled || !!reason} aria-describedby={reason ? "gear-reason-" + asset.id : undefined}
-            onClick={() => onAdd(asset, "right_hand")}>
+            onClick={() => onAdd(asset, hand)}>
             {asset.label}{selected ? " — выбран" : ""}
           </button>
           {reason && <p id={"gear-reason-" + asset.id}>{reason}</p>}
