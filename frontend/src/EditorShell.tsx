@@ -24,7 +24,7 @@ import {
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { rightHandItems, rightHandProblem } from "./assembly";
+import { handItems, handProblem } from "./assembly";
 import CharacterPreview from "./CharacterPreview";
 import AssetPreview from "./AssetPreview";
 import AssetLibrary, { assetSlotLabels } from "./AssetLibrary";
@@ -39,6 +39,7 @@ import type {
   EditorCategory,
   ExportJob,
   GeometryMetadata,
+  Hand,
   ModelAsset,
   ModelAssetAssemblyPoint,
   Part,
@@ -166,7 +167,12 @@ export default function EditorShell({
     </main>;
   }
 
-  const modelCategory = activeCategory === "gear" ? "gear" : activeCategory === "head" ? "head" : "body";
+  const modelCategory =
+    activeCategory === "head" ||
+    activeCategory === "right_hand" ||
+    activeCategory === "left_hand"
+      ? activeCategory
+      : "body";
   return (
     <main className="editor-shell minimal-editor">
       <header className="minimal-topbar">
@@ -198,10 +204,11 @@ export default function EditorShell({
           <nav className="model-tabs" aria-label="Выбор деталей">
             <button type="button" aria-pressed={modelCategory === "body"} onClick={() => onActiveCategoryChange("body")}>Тело</button>
             <button type="button" aria-pressed={modelCategory === "head"} onClick={() => onActiveCategoryChange("head")}>Голова</button>
-            <button type="button" aria-pressed={modelCategory === "gear"} onClick={() => onActiveCategoryChange("gear")}>Правая рука</button>
+            <button type="button" aria-pressed={modelCategory === "right_hand"} onClick={() => onActiveCategoryChange("right_hand")}>Правая рука</button>
+            <button type="button" aria-pressed={modelCategory === "left_hand"} onClick={() => onActiveCategoryChange("left_hand")}>Левая рука</button>
           </nav>
-          {catalog && (modelCategory === "gear"
-            ? <GearPanel assets={modelAssets} placements={config.assembly.placements} disabled={isExporting}
+          {catalog && (modelCategory === "right_hand" || modelCategory === "left_hand"
+            ? <GearPanel hand={modelCategory} assets={modelAssets} placements={config.assembly.placements} disabled={isExporting}
                 onAdd={onAddAssemblyPlacement} onRemove={onRemoveAssemblyPlacement} />
             : <AssetLibrary compact disabled={isExporting} key={modelCategory} assets={modelAssets} slot={modelCategory}
                 placements={config.assembly.placements} onAdd={onAddAssemblyPlacement} />)}
@@ -230,18 +237,20 @@ type GearPanelProps = {
   disabled: boolean;
   onAdd: (asset: ModelAsset, attachmentPoint: string) => void;
   onRemove: (id: string) => void;
+  hand: Hand;
 };
 
-function GearPanel({ assets, placements, disabled, onAdd, onRemove }: GearPanelProps) {
-  const items = rightHandItems(assets);
-  const equipped = placements.filter(p => p.slot === "gear" && p.attachment_point === "right_hand");
-  return <section className="gear-editor" aria-label="Правая рука">
+function GearPanel({ assets, placements, disabled, onAdd, onRemove, hand }: GearPanelProps) {
+  const items = handItems(assets, hand);
+  const equipped = placements.filter(p => p.slot === "gear" && p.attachment_point === hand);
+  const title = hand === "right_hand" ? "Правая рука" : "Левая рука";
+  return <section className="gear-editor" aria-label={title}>
     <div className="equipped-items">
-      <h2>Правая рука</h2>
-      {equipped.length === 0 && <p className="empty-state">Правая рука свободна.</p>}
+      <h2>{title}</h2>
+      {equipped.length === 0 && <p className="empty-state">{title} свободна.</p>}
       {equipped.map(placement => {
         const asset = assets.find(item => item.id === placement.asset_id);
-        const problem = rightHandProblem(asset, placements, assets);
+        const problem = handProblem(asset, placements, assets, hand);
         return <article className="equipped-item" key={placement.id}>
           <strong>{asset?.label ?? "Недоступный предмет"}</strong>
           {problem && <p role="alert">{problem}</p>}
@@ -250,14 +259,14 @@ function GearPanel({ assets, placements, disabled, onAdd, onRemove }: GearPanelP
           </button>
         </article>;
       })}
-      {items.length === 0 && <p className="empty-state">В библиотеке пока нет предметов для правой руки.</p>}
+      {items.length === 0 && <p className="empty-state">В библиотеке пока нет предметов для этой руки.</p>}
       {items.map(asset => {
-        const reason = rightHandProblem(asset, placements, assets);
+        const reason = handProblem(asset, placements, assets, hand);
         const selected = equipped.some(p => p.asset_id === asset.id);
         return <div key={asset.id}>
           <button className="wide-command" type="button" aria-pressed={selected}
             disabled={disabled || !!reason} aria-describedby={reason ? "gear-reason-" + asset.id : undefined}
-            onClick={() => onAdd(asset, "right_hand")}>
+            onClick={() => onAdd(asset, hand)}>
             {asset.label}{selected ? " — выбран" : ""}
           </button>
           {reason && <p id={"gear-reason-" + asset.id}>{reason}</p>}
@@ -1767,7 +1776,7 @@ function formatGeometryNumber(value: number): string {
 }
 
 function isSlotCategory(category: EditorCategory): category is SlotID {
-  return !["admin", "assembly", "color", "projects", "export"].includes(category);
+  return !["admin", "assembly", "color", "projects", "export", "right_hand", "left_hand"].includes(category);
 }
 
 function categoryTitle(category: EditorCategory, catalog: Catalog | null): string {
@@ -1775,6 +1784,10 @@ function categoryTitle(category: EditorCategory, catalog: Catalog | null): strin
     return catalog?.slots.find((slot) => slot.id === category)?.label ?? category;
   }
   switch (category) {
+    case "right_hand":
+      return "Правая рука";
+    case "left_hand":
+      return "Левая рука";
     case "color":
       return "Color";
     case "admin":

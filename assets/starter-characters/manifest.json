@@ -202,5 +202,29 @@
     ],
     "triangles": 2718,
     "bytes": 189660
+  },
+  {
+    "file": "knight_shield.glb",
+    "label": "Рыцарский щит",
+    "slot": "gear",
+    "attachment_point": "left_hand",
+    "assembly_points": [
+      {
+        "id": "grip",
+        "label": "Кисть",
+        "position": [
+          0,
+          0.051,
+          -0.032
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
+      }
+    ],
+    "triangles": 14920,
+    "bytes": 2456120
   }
 ]

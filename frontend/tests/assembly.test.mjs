@@ -54,20 +54,52 @@ test("replacing a body or head preserves both equipped items", () => {
       [right, left, replacement]);
   }
 });
-import { rightHandItems, rightHandProblem, assetAnchorID } from '../src/assembly.ts';
-const bodyAsset = (id, hand = true) => ({ id, slot: 'body', assembly_points: hand ? [{id:'right_hand'}] : [] });
+import { handItems, handProblem, assemblyHandProblem, isHand, assetAnchorID } from '../src/assembly.ts';
+const bodyAsset = (id, hands = ['right_hand', 'left_hand']) => ({ id, slot: 'body', assembly_points: hands.map(id => ({id})) });
 const staffAsset = { id:'staff', slot:'gear', attachment_point:'right_hand', assembly_points:[{id:'origin'}, {id:'grip'}] };
-test('right-hand catalog filters targets and selects grip by name', () => {
-  assert.deepEqual(rightHandItems([staffAsset, {...staffAsset,id:'shield',attachment_point:'left_hand'},bodyAsset('body')]),[staffAsset]);
-  assert.equal(assetAnchorID(staffAsset),'grip');
+const shieldAsset = { id:'shield', slot:'gear', attachment_point:'left_hand', assembly_points:[{id:'origin'}, {id:'grip'}] };
+
+test('hand catalogs filter targets and select grip by name for both hands', () => {
+  const assets = [staffAsset, shieldAsset, bodyAsset('body')];
+  assert.deepEqual(handItems(assets, 'right_hand'), [staffAsset]);
+  assert.deepEqual(handItems(assets, 'left_hand'), [shieldAsset]);
+  assert.equal(assetAnchorID(staffAsset), 'grip');
+  assert.equal(assetAnchorID(shieldAsset), 'grip');
+  assert.equal(isHand('right_hand'), true);
+  assert.equal(isHand('left_hand'), true);
+  assert.equal(isHand('head_mount'), false);
+  assert.equal(assetAnchorID({slot:'head', attachment_point:'head_mount', assembly_points:[{id:'neck'}]}), 'neck');
 });
-test('compatibility explains missing body, palm, grip and model', () => {
-  const body = placement('body','body','body_core');
-  assert.match(rightHandProblem(staffAsset,[],[]),/Выберите одно тело/);
-  assert.match(rightHandProblem(staffAsset,[body],[bodyAsset('body',false)]),/не настроена правая кисть/);
-  assert.match(rightHandProblem({...staffAsset,assembly_points:[]},[body],[bodyAsset('body')]),/место хвата/);
-  assert.match(rightHandProblem(undefined,[body],[bodyAsset('body')]),/недоступна/);
-  assert.equal(rightHandProblem(staffAsset,[body],[bodyAsset('body')]),'');
+
+for (const [asset, hand, opposite, wrist, other] of [
+  [staffAsset, 'right_hand', 'left_hand', 'правая', shieldAsset],
+  [shieldAsset, 'left_hand', 'right_hand', 'левая', staffAsset],
+]) {
+  test(`compatibility explains missing body, palm, grip, model and wrong target for ${hand}`, () => {
+    const body = placement('body', 'body', 'body_core');
+    const assets = [bodyAsset('body'), asset, other];
+    assert.match(handProblem(asset, [], assets, hand), /Выберите одно тело/);
+    assert.match(handProblem(asset, [body, {...body, id:'other-body'}], assets, hand), /Выберите одно тело/);
+    assert.match(handProblem(asset, [body], [bodyAsset('body', [opposite])], hand), new RegExp(`не настроена ${wrist} кисть`));
+    assert.match(handProblem({...asset, assembly_points:[{id:'origin'}]}, [body], assets, hand), /место хвата/);
+    assert.match(handProblem(undefined, [body], assets, hand), /недоступна/);
+    assert.match(handProblem(other, [body], assets, hand), /не подходит/);
+    assert.equal(handProblem(asset, [body], assets, hand), '');
+  });
+}
+
+test('whole assembly validation checks both hands before preview and download', () => {
+  const body = placement('body', 'body', 'body_core');
+  const staff = placement('staff-instance', 'gear', 'right_hand', 'staff');
+  const shield = placement('shield-instance', 'gear', 'left_hand', 'shield');
+  const assets = [bodyAsset('body'), staffAsset, shieldAsset];
+  assert.equal(assemblyHandProblem([body, staff, shield], assets), '');
+  assert.match(assemblyHandProblem([body, staff, shield], [bodyAsset('body', ['right_hand']), staffAsset, shieldAsset]), /левая кисть/);
+  assert.match(assemblyHandProblem([body, staff, shield], [bodyAsset('body', ['left_hand']), staffAsset, shieldAsset]), /правая кисть/);
+  assert.match(assemblyHandProblem([body, staff, shield], [bodyAsset('body'), staffAsset]), /недоступна/);
+  assert.match(assemblyHandProblem([body, {...shield, attachment_point:'right_hand'}], assets), /не подходит/);
+  assert.equal(assemblyHandProblem([body, staff], [bodyAsset('body', ['right_hand']), staffAsset]), '');
+  assert.equal(assemblyHandProblem([body, placement('backpack', 'gear', 'back_mount')], assets), '');
 });
 test('equip, reselect, change body, persist and remove preserve other parts', () => {
   const male=placement('male','body','body_core'), female=placement('female','body','body_core');
@@ -78,7 +110,7 @@ test('equip, reselect, change body, persist and remove preserve other parts', ()
   const restored=JSON.parse(JSON.stringify({assembly:{placements:parts}})).assembly.placements;
   assert.equal(restored.filter(p=>p.slot==='gear').length,1);
   assert.equal(restored.find(p=>p.slot==='gear').id,'staff-instance');
-  assert.equal(rightHandProblem(staffAsset,restored,[bodyAsset('female'),staffAsset]),'');
+  assert.equal(handProblem(staffAsset,restored,[bodyAsset('female'),staffAsset],'right_hand'),'');
   assert.deepEqual(restored.filter(p=>p.id!=='staff-instance'),[head,female]);
 });
 
