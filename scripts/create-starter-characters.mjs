@@ -199,5 +199,6 @@ for (const female of [false, true]) {
   }
 }
 entries.push(JSON.parse(await readFile(new URL("staff.json", output), "utf8")));
+entries.push(JSON.parse(await readFile(new URL("shield.json", output), "utf8")));
 await writeFile(new URL("manifest.json", output), JSON.stringify(entries, null, 2) + "\n");
 console.log(entries.map(({ file, triangles, bytes }) => ({ file, triangles, bytes })));
